@@ -66,3 +66,4 @@ Backlog priority tiers (and Rust/Leptos difficulty + rationale) come from the
 | T12 | Globals/toolbar — theme switch all stories read | 2 |
 | T7 | Viewport + backgrounds (stage size / bg presets) | 3 |
 | T15 | Visual regression (screenshot-diff) — promote when material textures (epic M) / 3D (R2) land | 4 (defer) |
+| T20 | **Claude Code pane** — ask Claude to change the selected story's component from beside the stage, under `serve --claude` ([T20](T20-claude-pane.md)) | — (beyond parity) |
