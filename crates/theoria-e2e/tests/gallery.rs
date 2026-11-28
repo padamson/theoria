@@ -1986,17 +1986,39 @@ async fn selecting_a_story_keeps_the_rest_of_the_url() -> Result<()> {
     .await
 }
 
-/// The divider between the stage and the panel.
-fn divider(page: &Page) -> Locator {
+/// A column beside the stage that a divider resizes.
+#[derive(Clone, Copy)]
+struct Column {
+    /// What it is called in a failure.
+    name: &'static str,
+    selector: &'static str,
+    /// Its divider's accessible name.
+    divider: &'static str,
+    /// The `localStorage` key for its width.
+    key: &'static str,
+}
+
+const PANEL: Column = Column {
+    name: "the panel",
+    selector: ".theoria > .theoria-panel",
+    divider: "Panel width",
+    key: "theoria:panel-width",
+};
+
+const SIDEBAR: Column = Column {
+    name: "the sidebar",
+    selector: ".theoria > .theoria-nav",
+    divider: "Sidebar width",
+    key: "theoria:sidebar-width",
+};
+
+/// The divider between the stage and `column`.
+fn divider(page: &Page, column: Column) -> Locator {
     by_role(
         &page.locator(".theoria"),
         AriaRole::Separator,
-        "Panel width",
+        column.divider,
     )
-}
-
-fn panel(page: &Page) -> Locator {
-    page.locator(".theoria > .theoria-panel")
 }
 
 fn stage(page: &Page) -> Locator {
@@ -2016,35 +2038,39 @@ async fn laid_out(locator: &Locator, what: &str) -> Result<BoundingBox> {
         .with_context(|| format!("{what} is laid out"))
 }
 
-async fn panel_width(page: &Page) -> Result<f64> {
-    Ok(laid_out(&panel(page), "the panel").await?.width)
+fn locate(page: &Page, column: Column) -> Locator {
+    page.locator(column.selector)
 }
 
-/// Drags the divider, from its middle, to `x` in the window, at its own
-/// height. `drag_to` rather than the mouse's own moves, which can hang with a
-/// button held under headless Linux.
-async fn drag_divider_to(page: &Page, x: f64) -> Result<()> {
+async fn width_of(page: &Page, column: Column) -> Result<f64> {
+    Ok(laid_out(&locate(page, column), column.name).await?.width)
+}
+
+/// Drags `column`'s divider, from its middle, to `x` in the window, at its
+/// own height. `drag_to` rather than the mouse's own moves, which can hang
+/// with a button held under headless Linux.
+async fn drag_divider_to(page: &Page, column: Column, x: f64) -> Result<()> {
     let row = page.locator(".theoria");
     let at = laid_out(&row, "the gallery").await?;
-    let from = laid_out(&divider(page), "the divider").await?;
+    let from = laid_out(&divider(page, column), column.divider).await?;
     let to = Position {
         x: x - at.x,
         y: from.y + from.height / 2.0 - at.y,
     };
-    divider(page)
+    divider(page, column)
         .drag_to(
             &row,
             Some(DragToOptions::builder().target_position(to).build()),
         )
         .await
-        .with_context(|| format!("drag the divider to {x}px"))?;
+        .with_context(|| format!("drag the {} divider to {x}px", column.divider))?;
     settle(page).await
 }
 
-/// Drags the divider `by` pixels to the right (left when negative).
-async fn drag_divider_by(page: &Page, by: f64) -> Result<()> {
-    let from = laid_out(&divider(page), "the divider").await?;
-    drag_divider_to(page, from.x + from.width / 2.0 + by).await
+/// Drags `column`'s divider `by` pixels to the right (left when negative).
+async fn drag_divider_by(page: &Page, column: Column, by: f64) -> Result<()> {
+    let from = laid_out(&divider(page, column), column.divider).await?;
+    drag_divider_to(page, column, from.x + from.width / 2.0 + by).await
 }
 
 fn ensure_width(what: &str, width: f64, wanted: f64) -> Result<()> {
@@ -2059,11 +2085,28 @@ fn ensure_width(what: &str, width: f64, wanted: f64) -> Result<()> {
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn dragging_the_divider_into_the_stage_widens_the_panel_as_far() -> Result<()> {
     with_gallery(async |page: &Page| {
-        let before = panel_width(page).await?;
+        let before = width_of(page, PANEL).await?;
 
-        drag_divider_by(page, -100.0).await?;
+        drag_divider_by(page, PANEL, -100.0).await?;
 
-        ensure_width("the panel", panel_width(page).await?, before + 100.0)
+        ensure_width("the panel", width_of(page, PANEL).await?, before + 100.0)
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn dragging_the_sidebars_divider_into_the_stage_widens_the_sidebar_as_far() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        let before = width_of(page, SIDEBAR).await?;
+
+        drag_divider_by(page, SIDEBAR, 100.0).await?;
+
+        ensure_width(
+            "the sidebar",
+            width_of(page, SIDEBAR).await?,
+            before + 100.0,
+        )
     })
     .await
 }
@@ -2072,10 +2115,24 @@ async fn dragging_the_divider_into_the_stage_widens_the_panel_as_far() -> Result
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn dragging_the_divider_across_the_stage_leaves_the_stage_200px() -> Result<()> {
     with_gallery(async |page: &Page| {
-        drag_divider_to(page, 1.0).await?;
+        drag_divider_to(page, PANEL, 1.0).await?;
 
         let stage = laid_out(&stage(page), "the stage").await?;
         ensure_width("the stage", stage.width, 200.0)
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn dragging_the_sidebars_divider_across_the_stage_keeps_the_panels_width() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        let panel = width_of(page, PANEL).await?;
+        let row = laid_out(&page.locator(".theoria"), "the gallery").await?;
+
+        drag_divider_to(page, SIDEBAR, row.x + row.width - 1.0).await?;
+
+        ensure_width("the panel", width_of(page, PANEL).await?, panel)
     })
     .await
 }
@@ -2093,21 +2150,40 @@ async fn offset_width(locator: &Locator, what: &str) -> Result<i32> {
         .with_context(|| format!("measure {what}"))
 }
 
-/// The panel's most as the stage and panel are drawn: all but 200px of the
-/// room the two of them share.
-async fn most_leaving_the_stage_200px(page: &Page) -> Result<String> {
-    let panel = offset_width(&panel(page), "the panel").await?;
+/// `column`'s most as it and the stage are drawn: all but 200px of the room
+/// the two of them share.
+async fn most_leaving_the_stage_200px(page: &Page, column: Column) -> Result<String> {
+    let width = offset_width(&locate(page, column), column.name).await?;
     let stage = offset_width(&stage(page), "the stage").await?;
-    Ok((panel + stage - 200).to_string())
+    Ok((width + stage - 200).to_string())
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn with_no_panel_the_sidebars_divider_reads_its_drawn_width_after_a_drag_across_the_stage()
+-> Result<()> {
+    with_site(async |page: &Page, site: &Site| {
+        open(page, &site.at(&story_query("No such story"))).await?;
+        let row = laid_out(&page.locator(".theoria"), "the gallery").await?;
+
+        drag_divider_to(page, SIDEBAR, row.x + row.width - 1.0).await?;
+
+        let drawn = offset_width(&locate(page, SIDEBAR), "the sidebar").await?;
+        expect(divider(page, SIDEBAR))
+            .to_have_attribute("aria-valuenow", &drawn.to_string())
+            .await
+            .context("the sidebar's divider reads the sidebar's drawn width")
+    })
+    .await
 }
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn the_divider_reads_the_most_that_leaves_the_stage_200px() -> Result<()> {
     with_gallery(async |page: &Page| {
-        let most = most_leaving_the_stage_200px(page).await?;
+        let most = most_leaving_the_stage_200px(page, PANEL).await?;
 
-        expect(divider(page))
+        expect(divider(page, PANEL))
             .to_have_attribute("aria-valuemax", &most)
             .await
             .context("the divider's most leaves the stage 200px")
@@ -2117,10 +2193,78 @@ async fn the_divider_reads_the_most_that_leaves_the_stage_200px() -> Result<()> 
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn the_sidebars_divider_reads_the_most_that_leaves_the_stage_200px() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        let most = most_leaving_the_stage_200px(page, SIDEBAR).await?;
+
+        expect(divider(page, SIDEBAR))
+            .to_have_attribute("aria-valuemax", &most)
+            .await
+            .context("the sidebar's divider's most leaves the stage 200px")
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn after_another_story_is_selected_dragging_the_panel_wider_lowers_the_sidebars_most()
+-> Result<()> {
+    with_gallery(async |page: &Page| {
+        click_story(page, "StoryNav/Flat/Single").await?;
+        settle(page).await?;
+
+        drag_divider_by(page, PANEL, -100.0).await?;
+
+        let most = most_leaving_the_stage_200px(page, SIDEBAR).await?;
+        expect(divider(page, SIDEBAR))
+            .to_have_attribute("aria-valuemax", &most)
+            .await
+            .context("the sidebar's divider reads its most beside the narrower stage")
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_panel_drawn_after_no_story_measures_the_sidebar_again() -> Result<()> {
+    with_site(async |page: &Page, site: &Site| {
+        open(page, &site.at(&story_query("No such story"))).await?;
+        let row = laid_out(&page.locator(".theoria"), "the gallery").await?;
+        drag_divider_to(page, SIDEBAR, row.x + row.width - 1.0).await?;
+
+        click_story(page, "StoryNav/Flat/Single").await?;
+        settle(page).await?;
+
+        let drawn = offset_width(&locate(page, SIDEBAR), "the sidebar").await?;
+        expect(divider(page, SIDEBAR))
+            .to_have_attribute("aria-valuenow", &drawn.to_string())
+            .await
+            .context("the sidebar's divider reads the width the panel left it")
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn dragging_the_sidebar_wider_lowers_the_panels_most() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        drag_divider_by(page, SIDEBAR, 100.0).await?;
+        let most = most_leaving_the_stage_200px(page, PANEL).await?;
+
+        expect(divider(page, PANEL))
+            .to_have_attribute("aria-valuemax", &most)
+            .await
+            .context("the panel's divider reads its most beside the narrower stage")
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn focusing_the_divider_after_the_window_narrows_reads_its_new_most() -> Result<()> {
     with_gallery(async |page: &Page| {
-        let wide = most_leaving_the_stage_200px(page).await?;
-        expect(divider(page))
+        let wide = most_leaving_the_stage_200px(page, PANEL).await?;
+        expect(divider(page, PANEL))
             .to_have_attribute("aria-valuemax", &wide)
             .await
             .context("the divider reads its most in the wide window")?;
@@ -2131,11 +2275,14 @@ async fn focusing_the_divider_after_the_window_narrows_reads_its_new_most() -> R
         .await
         .context("narrow the window")?;
         settle(page).await?;
-        let narrow = most_leaving_the_stage_200px(page).await?;
+        let narrow = most_leaving_the_stage_200px(page, PANEL).await?;
 
-        divider(page).focus().await.context("focus the divider")?;
+        divider(page, PANEL)
+            .focus()
+            .await
+            .context("focus the divider")?;
 
-        expect(divider(page))
+        expect(divider(page, PANEL))
             .to_have_attribute("aria-valuemax", &narrow)
             .await
             .with_context(|| format!("the divider's most went from {wide}"))
@@ -2147,9 +2294,9 @@ async fn focusing_the_divider_after_the_window_narrows_reads_its_new_most() -> R
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn releasing_the_divider_ends_the_drag() -> Result<()> {
     with_gallery(async |page: &Page| {
-        drag_divider_by(page, -100.0).await?;
-        let dragged = panel_width(page).await?;
-        let on = laid_out(&divider(page), "the divider").await?;
+        drag_divider_by(page, PANEL, -100.0).await?;
+        let dragged = width_of(page, PANEL).await?;
+        let on = laid_out(&divider(page, PANEL), "the divider").await?;
 
         // Still over the divider, the one place its moves are heard once the
         // button is up, and off where the drag ended, so a drag left running
@@ -2160,27 +2307,28 @@ async fn releasing_the_divider_ends_the_drag() -> Result<()> {
             .context("move the pointer along the divider")?;
         settle(page).await?;
 
-        ensure_width("the panel", panel_width(page).await?, dragged)
+        ensure_width("the panel", width_of(page, PANEL).await?, dragged)
     })
     .await
 }
 
-/// Presses `key` on the divider and returns the panel's width before and after.
-async fn press_on_the_divider(page: &Page, key: &str) -> Result<(f64, f64)> {
-    let before = panel_width(page).await?;
-    divider(page)
+/// Presses `key` on `column`'s divider and returns its width before and
+/// after.
+async fn press_on_the_divider(page: &Page, column: Column, key: &str) -> Result<(f64, f64)> {
+    let before = width_of(page, column).await?;
+    divider(page, column)
         .press(key, None)
         .await
-        .with_context(|| format!("press {key} on the divider"))?;
+        .with_context(|| format!("press {key} on the {} divider", column.divider))?;
     settle(page).await?;
-    Ok((before, panel_width(page).await?))
+    Ok((before, width_of(page, column).await?))
 }
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn arrow_left_on_the_divider_widens_the_panel_by_16px() -> Result<()> {
     with_gallery(async |page: &Page| {
-        let (before, after) = press_on_the_divider(page, "ArrowLeft").await?;
+        let (before, after) = press_on_the_divider(page, PANEL, "ArrowLeft").await?;
 
         ensure_width("the panel", after, before + 16.0)
     })
@@ -2189,14 +2337,53 @@ async fn arrow_left_on_the_divider_widens_the_panel_by_16px() -> Result<()> {
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn arrow_right_on_the_sidebars_divider_widens_the_sidebar_by_16px() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        let (before, after) = press_on_the_divider(page, SIDEBAR, "ArrowRight").await?;
+
+        ensure_width("the sidebar", after, before + 16.0)
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn a_reload_keeps_the_panels_width() -> Result<()> {
     with_gallery(async |page: &Page| {
-        drag_divider_by(page, -100.0).await?;
-        let dragged = panel_width(page).await?;
+        drag_divider_by(page, PANEL, -100.0).await?;
+        let dragged = width_of(page, PANEL).await?;
 
         page.reload(None).await.context("reload the page")?;
 
-        ensure_width("the panel", panel_width(page).await?, dragged)
+        ensure_width("the panel", width_of(page, PANEL).await?, dragged)
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_reload_keeps_the_sidebars_width() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        drag_divider_by(page, SIDEBAR, 100.0).await?;
+        let dragged = width_of(page, SIDEBAR).await?;
+
+        page.reload(None).await.context("reload the page")?;
+
+        ensure_width("the sidebar", width_of(page, SIDEBAR).await?, dragged)
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_reload_after_dragging_the_sidebar_keeps_the_panels_width() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        let panel = width_of(page, PANEL).await?;
+        drag_divider_by(page, SIDEBAR, 100.0).await?;
+
+        page.reload(None).await.context("reload the page")?;
+
+        ensure_width("the panel", width_of(page, PANEL).await?, panel)
     })
     .await
 }
@@ -2205,33 +2392,52 @@ async fn a_reload_keeps_the_panels_width() -> Result<()> {
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn a_double_click_on_the_divider_puts_the_panels_first_width_back() -> Result<()> {
     with_gallery(async |page: &Page| {
-        let first = panel_width(page).await?;
-        drag_divider_by(page, -100.0).await?;
+        let first = width_of(page, PANEL).await?;
+        drag_divider_by(page, PANEL, -100.0).await?;
 
-        divider(page)
+        divider(page, PANEL)
             .dblclick(None)
             .await
             .context("double-click the divider")?;
         settle(page).await?;
 
-        ensure_width("the panel", panel_width(page).await?, first)
+        ensure_width("the panel", width_of(page, PANEL).await?, first)
     })
     .await
 }
 
-/// Runs `body` on the gallery reloaded with a stored panel width wider than
-/// any window.
-async fn with_a_panel_too_wide_for_the_window(
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_double_click_on_the_sidebars_divider_puts_its_first_width_back() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        let first = width_of(page, SIDEBAR).await?;
+        drag_divider_by(page, SIDEBAR, 100.0).await?;
+
+        divider(page, SIDEBAR)
+            .dblclick(None)
+            .await
+            .context("double-click the sidebar's divider")?;
+        settle(page).await?;
+
+        ensure_width("the sidebar", width_of(page, SIDEBAR).await?, first)
+    })
+    .await
+}
+
+/// Runs `body` on the gallery reloaded with a stored width for `column`
+/// wider than any window.
+async fn with_too_wide_for_the_window(
+    column: Column,
     body: impl AsyncFnOnce(&Page) -> Result<()>,
 ) -> Result<()> {
     with_gallery(async |page: &Page| {
-        laid_out(&panel(page), "the panel").await?;
-        page.evaluate::<(), ()>(
-            "() => localStorage.setItem('theoria:panel-width', '5000')",
-            None,
+        laid_out(&locate(page, column), column.name).await?;
+        page.evaluate::<&str, ()>(
+            "key => localStorage.setItem(key, '5000')",
+            Some(&column.key),
         )
         .await
-        .context("store a panel width of 5000px")?;
+        .with_context(|| format!("store a width of 5000px for {}", column.name))?;
         page.reload(None).await.context("reload the page")?;
         body(page).await
     })
@@ -2241,7 +2447,7 @@ async fn with_a_panel_too_wide_for_the_window(
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn a_panel_too_wide_for_the_window_leaves_the_stage_200px() -> Result<()> {
-    with_a_panel_too_wide_for_the_window(async |page: &Page| {
+    with_too_wide_for_the_window(PANEL, async |page: &Page| {
         let stage = laid_out(&stage(page), "the stage").await?;
         ensure_width("the stage", stage.width, 200.0)
     })
@@ -2250,11 +2456,40 @@ async fn a_panel_too_wide_for_the_window_leaves_the_stage_200px() -> Result<()> 
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
-async fn a_panel_too_wide_for_the_window_reads_as_wide_as_it_is_drawn() -> Result<()> {
-    with_a_panel_too_wide_for_the_window(async |page: &Page| {
-        let drawn = offset_width(&panel(page), "the panel").await?;
+async fn a_sidebar_too_wide_for_the_window_keeps_the_row_in_the_window() -> Result<()> {
+    with_too_wide_for_the_window(SIDEBAR, async |page: &Page| {
+        let row = page.locator(".theoria");
+        laid_out(&row, "the gallery").await?;
+        ensure_fits(&row, "the gallery's row").await
+    })
+    .await
+}
 
-        expect(divider(page))
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_sidebar_too_wide_for_the_window_leaves_the_panel_its_least() -> Result<()> {
+    with_too_wide_for_the_window(SIDEBAR, async |page: &Page| {
+        ensure_width("the panel", width_of(page, PANEL).await?, 220.0)
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_panel_too_wide_for_the_window_keeps_the_sidebars_width() -> Result<()> {
+    with_too_wide_for_the_window(PANEL, async |page: &Page| {
+        ensure_width("the sidebar", width_of(page, SIDEBAR).await?, 210.0)
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_panel_too_wide_for_the_window_reads_as_wide_as_it_is_drawn() -> Result<()> {
+    with_too_wide_for_the_window(PANEL, async |page: &Page| {
+        let drawn = offset_width(&locate(page, PANEL), "the panel").await?;
+
+        expect(divider(page, PANEL))
             .to_have_attribute("aria-valuenow", &drawn.to_string())
             .await
             .context("the divider reads the panel's drawn width")
@@ -2265,8 +2500,8 @@ async fn a_panel_too_wide_for_the_window_reads_as_wide_as_it_is_drawn() -> Resul
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn arrow_right_narrows_a_panel_too_wide_for_the_window_from_its_drawn_width() -> Result<()> {
-    with_a_panel_too_wide_for_the_window(async |page: &Page| {
-        let (before, after) = press_on_the_divider(page, "ArrowRight").await?;
+    with_too_wide_for_the_window(PANEL, async |page: &Page| {
+        let (before, after) = press_on_the_divider(page, PANEL, "ArrowRight").await?;
 
         ensure_width("the panel", after, before - 16.0)
     })

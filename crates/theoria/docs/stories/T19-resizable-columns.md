@@ -24,8 +24,8 @@ back to the stage when I am looking at the component.
   - [x] the width is kept in `localStorage` across a reload, as the
         selected story is
   - [x] a double-click on the divider puts the default width back
-- **T19.1 — drag the sidebar's divider**
-  - [ ] the same, between the sidebar and the stage, kept under its own
+- **T19.1 — drag the sidebar's divider** ✅
+  - [x] the same, between the sidebar and the stage, kept under its own
         key
 
 ## Notes / refs
@@ -49,6 +49,21 @@ back to the stage when I am looking at the component.
   and could serve both dividers once T19.1 adds the sidebar's. A window
   too narrow for a stored width shrinks the panel, down to its
   `min-width`, rather than the stage.
+- Built in T19.1: the sidebar defaults to 210px, as the stylesheet drew it
+  before, goes no narrower than 160px, and is kept under
+  `theoria:sidebar-width`. Both dividers are one `Divider` over a `Column`
+  (`SIDEBAR`, `PANEL`), which says which side of the stage it is on, so a
+  drag or an arrow key widens the sidebar to the right and the panel to the
+  left. A divider measures the column beside it, not a `NodeRef` of its
+  own, since `StoryNav` is a component. The panel's shrink factor is a
+  thousand times the sidebar's, so a window too narrow for the stored widths
+  shrinks the panel to its least first, as before, and then the sidebar,
+  so neither a stored panel nor a stored sidebar wider than the window
+  pushes anything out of it. Both columns are measured again on the
+  frame after either is drawn or either width changes, since a drag, a
+  panel drawn for a story, and the other column all move the stage's edge;
+  on the next frame, because an `Effect` can run before the style it
+  follows is written.
 - The panel still scrolls when its content is taller than the window
   (T18.4); a wider panel shortens the code blocks' sideways scroll, not the
   panel's own.

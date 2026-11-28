@@ -1,11 +1,11 @@
 //! The gallery: a [`StoryNav`](super::StoryNav) sidebar plus the selected
-//! story's view on a stage, and its panel beside it, behind a divider that
-//! sets the panel's width. The selected story's name is in the URL
-//! (`?story=<name>`), and it and the panel's width are in `localStorage`, so
-//! a link opens its story and a reload (Trunk's hot reload during
-//! development) keeps the one on screen at the width it had.
+//! story's view on a stage, and its panel beside it, with a divider between
+//! the stage and each of them that sets that column's width. The selected
+//! story's name is in the URL (`?story=<name>`), and it and both widths are
+//! in `localStorage`, so a link opens its story and a reload (Trunk's hot
+//! reload during development) keeps the one on screen at the widths it had.
 
-use leptos::html::{Aside, Main};
+use leptos::html::{Div, Main};
 use leptos::prelude::*;
 
 use super::{Controls, Markdown, ShowCode, StoryNav};
@@ -13,8 +13,6 @@ use crate::Story;
 
 /// `localStorage` key for the selected story name.
 const SELECTED_KEY: &str = "theoria:selected-story";
-/// `localStorage` key for the panel's width.
-const WIDTH_KEY: &str = "theoria:panel-width";
 
 #[component]
 pub fn Gallery(stories: Vec<Story>) -> impl IntoView {
@@ -58,16 +56,22 @@ pub(crate) fn gallery_opened_at(stories: Vec<Story>, opened: Opening) -> impl In
                 .into_any()
         }),
     };
-    let width = RwSignal::new(stored_width(load(WIDTH_KEY).as_deref()));
-    Effect::new(move |_| save(WIDTH_KEY, &width.get().to_string()));
-    let columns = Columns {
-        stage: NodeRef::new(),
-        panel: NodeRef::new(),
-        most: RwSignal::new(width.get_untracked()),
-    };
+    let stage_ref = NodeRef::new();
+    let sidebar_divider = Divider::new(SIDEBAR, stage_ref);
+    let panel_divider = Divider::new(PANEL, stage_ref);
+    // Each column's most depends on the stage's width, which a divider's
+    // drag, a panel drawn for a story, and the other column all change.
+    // Measure on the next frame, once the new widths are laid out, since an
+    // Effect can run before the style it follows is written.
     Effect::new(move |_| {
-        columns.panel.track();
-        columns.measure();
+        for divider in [sidebar_divider, panel_divider] {
+            divider.drawn.track();
+            divider.width.track();
+        }
+        request_animation_frame(move || {
+            sidebar_divider.measure();
+            panel_divider.measure();
+        });
     });
 
     let panel = move || {
@@ -77,12 +81,11 @@ pub(crate) fn gallery_opened_at(stories: Vec<Story>, opened: Opening) -> impl In
                 let args = st.args().to_vec();
                 let source = st.source();
                 view! {
-                    {divider(width, columns)}
+                    {panel_divider.view()}
                     <aside
                         class="theoria-panel"
-                        node_ref=columns.panel
-                        style:flex-basis=move || format!("{}px", width.get())
-                        style:min-width=format!("{PANEL_LEAST}px")
+                        style:flex-basis=move || format!("{}px", panel_divider.width.get())
+                        style:min-width=format!("{}px", PANEL.least)
                     >
                         {description.map(|d| view! { <Markdown text=d /> })}
                         <Controls args=args />
@@ -95,10 +98,18 @@ pub(crate) fn gallery_opened_at(stories: Vec<Story>, opened: Opening) -> impl In
 
     view! {
         <div class="theoria">
-            <StoryNav names=names selected=selected set_selected=set_selected has_docs=has_docs />
+            <StoryNav
+                names=names
+                selected=selected
+                set_selected=set_selected
+                has_docs=has_docs
+                style:flex-basis=move || format!("{}px", sidebar_divider.width.get())
+                style:min-width=format!("{}px", SIDEBAR.least)
+            />
+            {sidebar_divider.view()}
             <main
                 class="theoria-stage"
-                node_ref=columns.stage
+                node_ref=stage_ref
                 style:min-width=format!("{STAGE_LEAST}px")
             >
                 {stage}
@@ -108,79 +119,110 @@ pub(crate) fn gallery_opened_at(stories: Vec<Story>, opened: Opening) -> impl In
     }
 }
 
-/// The stage and the panel as drawn, and the panel's most as last measured.
+/// The divider beside a column: the column's width, the stage and the
+/// divider as drawn, and the column's most as last measured.
 #[derive(Clone, Copy)]
-struct Columns {
+struct Divider {
+    column: Column,
+    width: RwSignal<i32>,
     stage: NodeRef<Main>,
-    panel: NodeRef<Aside>,
+    drawn: NodeRef<Div>,
     most: RwSignal<i32>,
 }
 
-impl Columns {
-    /// The panel's drawn width and its most beside the stage, also kept as
-    /// the divider's most. `None` until both are drawn.
-    fn measure(self) -> Option<(i32, i32)> {
-        let panel = self.panel.get_untracked()?.offset_width();
-        let most = most_beside(panel, self.stage.get_untracked()?.offset_width());
-        self.most.set(most);
-        Some((panel, most))
+impl Divider {
+    /// The divider beside `column`, at the width `localStorage` holds for
+    /// it, kept there as it changes.
+    fn new(column: Column, stage: NodeRef<Main>) -> Self {
+        let width = RwSignal::new(column.stored_width(load(column.key).as_deref()));
+        Effect::new(move |_| save(column.key, &width.get().to_string()));
+        Self {
+            column,
+            width,
+            stage,
+            drawn: NodeRef::new(),
+            most: RwSignal::new(width.get_untracked()),
+        }
     }
-}
 
-/// The divider before the panel, which sets `width` by pointer or key.
-fn divider(width: RwSignal<i32>, columns: Columns) -> impl IntoView {
-    let drag = StoredValue::new(None::<Drag>);
-    let end = move |_| drag.set_value(None);
-    view! {
-        <div
-            class="theoria-divider"
-            role="separator"
-            tabindex="0"
-            aria-label="Panel width"
-            aria-orientation="vertical"
-            aria-valuenow=move || clamp(width.get(), columns.most.get())
-            aria-valuemin=PANEL_LEAST
-            aria-valuemax=move || columns.most.get()
-            on:focus=move |_| {
-                columns.measure();
-            }
-            on:pointerdown=move |ev| {
-                if starts_a_drag(ev.button(), ev.is_primary())
-                    && let Some((start, most)) = columns.measure()
-                {
-                    ev.prevent_default();
-                    capture(&ev);
-                    drag.set_value(
-                        Some(Drag {
-                            pointer: ev.pointer_id(),
-                            from: ev.client_x(),
-                            start,
-                            most,
-                        }),
-                    );
+    /// The column's drawn width and its most beside the stage, also kept as
+    /// the divider's most. `None` until the stage, the divider, and the
+    /// column are drawn.
+    fn measure(self) -> Option<(i32, i32)> {
+        use leptos::wasm_bindgen::JsCast;
+        let divider = self.drawn.get_untracked()?;
+        let column = match self.column.side {
+            Side::Left => divider.previous_element_sibling(),
+            Side::Right => divider.next_element_sibling(),
+        }?;
+        let width = column
+            .dyn_into::<leptos::web_sys::HtmlElement>()
+            .ok()?
+            .offset_width();
+        let most = self
+            .column
+            .most_beside(width, self.stage.get_untracked()?.offset_width());
+        self.most.set(most);
+        Some((width, most))
+    }
+
+    /// The divider, which sets the column's width by pointer or key.
+    fn view(self) -> impl IntoView {
+        let drag = StoredValue::new(None::<Drag>);
+        let end = move |_| drag.set_value(None);
+        view! {
+            <div
+                class="theoria-divider"
+                node_ref=self.drawn
+                role="separator"
+                tabindex="0"
+                aria-label=self.column.label
+                aria-orientation="vertical"
+                aria-valuenow=move || self.column.clamp(self.width.get(), self.most.get())
+                aria-valuemin=self.column.least
+                aria-valuemax=move || self.most.get()
+                on:focus=move |_| {
+                    self.measure();
                 }
-            }
-            on:pointermove=move |ev| {
-                if let Some(dragged) = drag
-                    .get_value()
-                    .and_then(|drag| drag.width_at(ev.pointer_id(), ev.client_x()))
-                {
-                    width.set(dragged);
+                on:pointerdown=move |ev| {
+                    if starts_a_drag(ev.button(), ev.is_primary())
+                        && let Some((start, most)) = self.measure()
+                    {
+                        ev.prevent_default();
+                        capture(&ev);
+                        drag.set_value(
+                            Some(Drag {
+                                column: self.column,
+                                pointer: ev.pointer_id(),
+                                from: ev.client_x(),
+                                start,
+                                most,
+                            }),
+                        );
+                    }
                 }
-            }
-            on:pointerup=end
-            on:pointercancel=end
-            on:lostpointercapture=end
-            on:keydown=move |ev| {
-                if let Some(step) = step_for(&ev.key())
-                    && let Some((panel, most)) = columns.measure()
-                {
-                    ev.prevent_default();
-                    width.set(stepped(panel, step, most));
+                on:pointermove=move |ev| {
+                    if let Some(dragged) = drag
+                        .get_value()
+                        .and_then(|drag| drag.width_at(ev.pointer_id(), ev.client_x()))
+                    {
+                        self.width.set(dragged);
+                    }
                 }
-            }
-            on:dblclick=move |_| width.set(PANEL_DEFAULT)
-        ></div>
+                on:pointerup=end
+                on:pointercancel=end
+                on:lostpointercapture=end
+                on:keydown=move |ev| {
+                    if let Some(step) = self.column.step_for(&ev.key())
+                        && let Some((now, most)) = self.measure()
+                    {
+                        ev.prevent_default();
+                        self.width.set(self.column.stepped(now, step, most));
+                    }
+                }
+                on:dblclick=move |_| self.width.set(self.column.default)
+            ></div>
+        }
     }
 }
 
@@ -190,36 +232,102 @@ fn capture(ev: &leptos::ev::PointerEvent) {
     let _ = event_target::<leptos::web_sys::Element>(ev).set_pointer_capture(ev.pointer_id());
 }
 
-/// The panel's width, in pixels, until it is dragged.
-pub(crate) const PANEL_DEFAULT: i32 = 280;
-/// The narrowest the panel goes, which its controls still fit.
-pub(crate) const PANEL_LEAST: i32 = 220;
-/// The narrowest the divider leaves the stage.
+/// A column beside the stage, which a divider between them resizes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Column {
+    /// Its width, in pixels, until it is dragged.
+    pub(crate) default: i32,
+    /// The narrowest it goes.
+    pub(crate) least: i32,
+    /// Which side of the stage it is on.
+    side: Side,
+    /// Its divider's accessible name.
+    label: &'static str,
+    /// The `localStorage` key for its width.
+    key: &'static str,
+}
+
+/// A side of the stage.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Side {
+    Left,
+    Right,
+}
+
+/// The sidebar of story names, left of the stage.
+pub(crate) const SIDEBAR: Column = Column {
+    default: 210,
+    least: 160,
+    side: Side::Left,
+    label: "Sidebar width",
+    key: "theoria:sidebar-width",
+};
+
+/// The panel of the story's docs, controls, and source, right of the stage.
+pub(crate) const PANEL: Column = Column {
+    default: 280,
+    least: 220,
+    side: Side::Right,
+    label: "Panel width",
+    key: "theoria:panel-width",
+};
+
+/// The narrowest a divider leaves the stage.
 pub(crate) const STAGE_LEAST: i32 = 200;
-/// How far an arrow key moves the divider.
+/// How far an arrow key moves a divider.
 pub(crate) const STEP: i32 = 16;
 
-/// The widest the panel goes with it and the stage drawn at these widths.
-pub(crate) fn most_beside(panel: i32, stage: i32) -> i32 {
-    (panel + stage - STAGE_LEAST).max(PANEL_LEAST)
+impl Column {
+    /// The widest the column goes with it and the stage drawn at these widths.
+    pub(crate) fn most_beside(self, width: i32, stage: i32) -> i32 {
+        (width + stage - STAGE_LEAST).max(self.least)
+    }
+
+    /// `width` kept between the column's least and `most`.
+    pub(crate) fn clamp(self, width: i32, most: i32) -> i32 {
+        width.clamp(self.least, most)
+    }
+
+    /// The step a key (`KeyboardEvent.key`) takes the column, if any: an
+    /// arrow moves the divider its way, which widens the column on the
+    /// other side of it.
+    pub(crate) fn step_for(self, key: &str) -> Option<Step> {
+        match (key, self.side) {
+            ("ArrowLeft", Side::Right) | ("ArrowRight", Side::Left) => Some(Step::Wider),
+            ("ArrowLeft", Side::Left) | ("ArrowRight", Side::Right) => Some(Step::Narrower),
+            _ => None,
+        }
+    }
+
+    /// The column's width a step from `width`.
+    pub(crate) fn stepped(self, width: i32, step: Step, most: i32) -> i32 {
+        let width = match step {
+            Step::Wider => width + STEP,
+            Step::Narrower => width - STEP,
+        };
+        self.clamp(width, most)
+    }
+
+    /// The column's width from what `localStorage` holds.
+    pub(crate) fn stored_width(self, stored: Option<&str>) -> i32 {
+        stored
+            .and_then(|width| width.parse::<i32>().ok())
+            .map_or(self.default, |width| width.max(self.least))
+    }
 }
 
-/// `width` kept between the panel's least and `most`.
-pub(crate) fn clamp(width: i32, most: i32) -> i32 {
-    width.clamp(PANEL_LEAST, most)
-}
-
-/// Whether a press (`PointerEvent.button`, `isPrimary`) starts a drag of the
+/// Whether a press (`PointerEvent.button`, `isPrimary`) starts a drag of a
 /// divider: the main button of the primary pointer, so a right-click, whose
 /// menu can take the release, or a second finger does not.
 pub(crate) fn starts_a_drag(button: i16, primary: bool) -> bool {
     button == 0 && primary
 }
 
-/// A drag of the divider: the pointer that began it, where it was then, and
-/// the panel's width and most then.
+/// A drag of a divider: the column it resizes, the pointer that began it,
+/// where it was then, and the column's width and most then.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Drag {
+    pub(crate) column: Column,
     pub(crate) pointer: i32,
     pub(crate) from: i32,
     pub(crate) start: i32,
@@ -227,43 +335,23 @@ pub(crate) struct Drag {
 }
 
 impl Drag {
-    /// The panel's width with `pointer` at `x`, or `None` for a pointer other
-    /// than the one that began the drag.
+    /// The column's width with `pointer` at `x`, or `None` for a pointer
+    /// other than the one that began the drag.
     pub(crate) fn width_at(self, pointer: i32, x: i32) -> Option<i32> {
-        (pointer == self.pointer).then(|| clamp(self.start + self.from - x, self.most))
+        let moved = x - self.from;
+        let width = match self.column.side {
+            Side::Left => self.start + moved,
+            Side::Right => self.start - moved,
+        };
+        (pointer == self.pointer).then(|| self.column.clamp(width, self.most))
     }
 }
 
-/// Which way a key moves the divider.
+/// Which way a key moves a column's width.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Step {
     Wider,
     Narrower,
-}
-
-/// The step a key (`KeyboardEvent.key`) takes, if any.
-pub(crate) fn step_for(key: &str) -> Option<Step> {
-    match key {
-        "ArrowLeft" => Some(Step::Wider),
-        "ArrowRight" => Some(Step::Narrower),
-        _ => None,
-    }
-}
-
-/// The panel's width a step from `width`.
-pub(crate) fn stepped(width: i32, step: Step, most: i32) -> i32 {
-    let width = match step {
-        Step::Wider => width + STEP,
-        Step::Narrower => width - STEP,
-    };
-    clamp(width, most)
-}
-
-/// The panel's width from what `localStorage` holds.
-pub(crate) fn stored_width(stored: Option<&str>) -> i32 {
-    stored
-        .and_then(|width| width.parse::<i32>().ok())
-        .map_or(PANEL_DEFAULT, |width| width.max(PANEL_LEAST))
 }
 
 /// Which story a gallery opens on load.

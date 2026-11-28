@@ -5,8 +5,8 @@ use leptotes::Dom;
 
 use super::Gallery;
 use super::gallery::{
-    Drag, Opening, Step, clamp, gallery_opened_at, most_beside, opening, starts_a_drag, step_for,
-    stepped, stored_width, story_href, story_in, with_story,
+    Drag, Opening, PANEL, SIDEBAR, Step, gallery_opened_at, opening, starts_a_drag, story_href,
+    story_in, with_story,
 };
 use super::story_nav_tests::badges;
 use crate::{Arg, Stories, Story};
@@ -285,33 +285,49 @@ fn a_gallery_opened_at_no_such_story_shows_no_panel() {
 
 #[test]
 fn the_panel_can_take_all_of_the_stage_but_200px() {
-    assert_eq!(most_beside(280, 714), 794);
+    assert_eq!(PANEL.most_beside(280, 714), 794);
 }
 
 #[test]
 fn a_stage_already_under_200px_leaves_the_panel_its_least() {
-    assert_eq!(most_beside(220, 150), 220);
+    assert_eq!(PANEL.most_beside(220, 150), 220);
+}
+
+#[test]
+fn the_sidebar_can_take_all_of_the_stage_but_200px() {
+    assert_eq!(SIDEBAR.most_beside(210, 714), 724);
+}
+
+#[test]
+fn a_stage_already_under_200px_leaves_the_sidebar_its_least() {
+    assert_eq!(SIDEBAR.most_beside(160, 150), 160);
 }
 
 const MOST: i32 = 794;
 
 #[test]
 fn a_width_within_the_bounds_is_kept() {
-    assert_eq!(clamp(400, MOST), 400);
+    assert_eq!(PANEL.clamp(400, MOST), 400);
 }
 
 #[test]
 fn a_width_under_the_least_is_the_least() {
-    assert_eq!(clamp(219, MOST), 220);
+    assert_eq!(PANEL.clamp(219, MOST), 220);
 }
 
 #[test]
 fn a_width_over_the_most_is_the_most() {
-    assert_eq!(clamp(795, MOST), 794);
+    assert_eq!(PANEL.clamp(795, MOST), 794);
+}
+
+#[test]
+fn a_width_under_the_sidebars_least_is_its_least() {
+    assert_eq!(SIDEBAR.clamp(159, MOST), 160);
 }
 
 /// A drag by pointer 1 that began at x = 1000 with the panel 300px wide.
 const DRAG: Drag = Drag {
+    column: PANEL,
     pointer: 1,
     from: 1000,
     start: 300,
@@ -343,6 +359,30 @@ fn another_pointer_moves_nothing_in_a_drag() {
     assert_eq!(DRAG.width_at(2, 900), None);
 }
 
+/// A drag by pointer 1 that began at x = 220 with the sidebar 210px wide.
+const SIDEBAR_DRAG: Drag = Drag {
+    column: SIDEBAR,
+    pointer: 1,
+    from: 220,
+    start: 210,
+    most: MOST,
+};
+
+#[test]
+fn dragging_right_widens_the_sidebar_as_far() {
+    assert_eq!(SIDEBAR_DRAG.width_at(1, 320), Some(310));
+}
+
+#[test]
+fn dragging_left_narrows_the_sidebar_as_far() {
+    assert_eq!(SIDEBAR_DRAG.width_at(1, 190), Some(180));
+}
+
+#[test]
+fn a_drag_stops_at_the_sidebars_least() {
+    assert_eq!(SIDEBAR_DRAG.width_at(1, 0), Some(160));
+}
+
 #[test]
 fn the_main_button_of_the_primary_pointer_starts_a_drag() {
     assert!(starts_a_drag(0, true));
@@ -362,60 +402,87 @@ fn a_pointer_that_is_not_primary_starts_no_drag() {
 
 #[test]
 fn arrow_left_widens_the_panel() {
-    assert_eq!(step_for("ArrowLeft"), Some(Step::Wider));
+    assert_eq!(PANEL.step_for("ArrowLeft"), Some(Step::Wider));
 }
 
 #[test]
 fn arrow_right_narrows_the_panel() {
-    assert_eq!(step_for("ArrowRight"), Some(Step::Narrower));
+    assert_eq!(PANEL.step_for("ArrowRight"), Some(Step::Narrower));
 }
 
 #[test]
-fn other_keys_leave_the_divider() {
-    for key in ["ArrowUp", "ArrowDown", "Enter", "l"] {
-        assert_eq!(step_for(key), None, "{key}");
+fn arrow_right_widens_the_sidebar() {
+    assert_eq!(SIDEBAR.step_for("ArrowRight"), Some(Step::Wider));
+}
+
+#[test]
+fn arrow_left_narrows_the_sidebar() {
+    assert_eq!(SIDEBAR.step_for("ArrowLeft"), Some(Step::Narrower));
+}
+
+#[test]
+fn other_keys_leave_either_divider() {
+    for column in [PANEL, SIDEBAR] {
+        for key in ["ArrowUp", "ArrowDown", "Enter", "l"] {
+            assert_eq!(column.step_for(key), None, "{key} on {column:?}");
+        }
     }
 }
 
 #[test]
 fn a_wider_step_adds_16px() {
-    assert_eq!(stepped(300, Step::Wider, MOST), 316);
+    assert_eq!(PANEL.stepped(300, Step::Wider, MOST), 316);
 }
 
 #[test]
 fn a_narrower_step_takes_16px() {
-    assert_eq!(stepped(300, Step::Narrower, MOST), 284);
+    assert_eq!(PANEL.stepped(300, Step::Narrower, MOST), 284);
 }
 
 #[test]
 fn a_wider_step_stops_at_the_most() {
-    assert_eq!(stepped(790, Step::Wider, MOST), 794);
+    assert_eq!(PANEL.stepped(790, Step::Wider, MOST), 794);
 }
 
 #[test]
 fn a_narrower_step_stops_at_the_least() {
-    assert_eq!(stepped(230, Step::Narrower, MOST), 220);
+    assert_eq!(PANEL.stepped(230, Step::Narrower, MOST), 220);
+}
+
+#[test]
+fn a_narrower_step_stops_at_the_sidebars_least() {
+    assert_eq!(SIDEBAR.stepped(170, Step::Narrower, MOST), 160);
 }
 
 #[test]
 fn nothing_stored_is_the_default_width() {
-    assert_eq!(stored_width(None), 280);
+    assert_eq!(PANEL.stored_width(None), 280);
 }
 
 #[test]
 fn a_stored_width_is_read_back() {
-    assert_eq!(stored_width(Some("350")), 350);
+    assert_eq!(PANEL.stored_width(Some("350")), 350);
 }
 
 #[test]
 fn a_stored_width_under_the_least_is_the_least() {
-    assert_eq!(stored_width(Some("100")), 220);
+    assert_eq!(PANEL.stored_width(Some("100")), 220);
+}
+
+#[test]
+fn nothing_stored_is_the_sidebars_default_width() {
+    assert_eq!(SIDEBAR.stored_width(None), 210);
+}
+
+#[test]
+fn a_stored_width_under_the_sidebars_least_is_its_least() {
+    assert_eq!(SIDEBAR.stored_width(Some("100")), 160);
 }
 
 #[test]
 fn a_stored_value_that_is_no_width_is_the_default() {
     for stored in ["", "wide", "350px", "350.5"] {
-        assert_eq!(stored_width(Some(stored)), 280, "{stored:?}");
+        assert_eq!(PANEL.stored_width(Some(stored)), 280, "{stored:?}");
     }
 }
 
@@ -430,6 +497,11 @@ fn style<'a>(dom: &'a Dom, selector: &str, property: &str) -> Option<&'a str> {
         .map(|(_, value)| value.trim())
 }
 
+/// The divider before the panel.
+const PANEL_DIVIDER: &str = ".theoria-stage + .theoria-divider";
+/// The divider after the sidebar.
+const SIDEBAR_DIVIDER: &str = ".theoria-nav + .theoria-divider";
+
 #[test]
 fn the_divider_sits_between_the_stage_and_the_panel() {
     let dom = gallery_of(alpha_beta());
@@ -441,41 +513,67 @@ fn the_divider_sits_between_the_stage_and_the_panel() {
 }
 
 #[test]
-fn the_divider_is_a_separator() {
+fn a_divider_sits_between_the_sidebar_and_the_stage() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        dom.find(".theoria-divider").attr("role"),
-        Some("separator"),
+        dom.count(".theoria > .theoria-nav + .theoria-divider + .theoria-stage"),
+        1,
         "{dom}"
     );
 }
 
 #[test]
-fn the_divider_takes_the_focus_in_page_order() {
+fn each_divider_is_a_separator() {
     let dom = gallery_of(alpha_beta());
-    assert_eq!(
-        dom.find(".theoria-divider").attr("tabindex"),
-        Some("0"),
-        "{dom}"
-    );
+    for divider in [SIDEBAR_DIVIDER, PANEL_DIVIDER] {
+        assert_eq!(
+            dom.find(divider).attr("role"),
+            Some("separator"),
+            "{divider} in {dom}"
+        );
+    }
+}
+
+#[test]
+fn each_divider_takes_the_focus_in_page_order() {
+    let dom = gallery_of(alpha_beta());
+    for divider in [SIDEBAR_DIVIDER, PANEL_DIVIDER] {
+        assert_eq!(
+            dom.find(divider).attr("tabindex"),
+            Some("0"),
+            "{divider} in {dom}"
+        );
+    }
+}
+
+#[test]
+fn each_divider_stands_upright() {
+    let dom = gallery_of(alpha_beta());
+    for divider in [SIDEBAR_DIVIDER, PANEL_DIVIDER] {
+        assert_eq!(
+            dom.find(divider).attr("aria-orientation"),
+            Some("vertical"),
+            "{divider} in {dom}"
+        );
+    }
 }
 
 #[test]
 fn the_divider_is_named_for_the_panels_width() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        dom.find(".theoria-divider").attr("aria-label"),
+        dom.find(PANEL_DIVIDER).attr("aria-label"),
         Some("Panel width"),
         "{dom}"
     );
 }
 
 #[test]
-fn the_divider_stands_upright() {
+fn the_sidebars_divider_is_named_for_its_width() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        dom.find(".theoria-divider").attr("aria-orientation"),
-        Some("vertical"),
+        dom.find(SIDEBAR_DIVIDER).attr("aria-label"),
+        Some("Sidebar width"),
         "{dom}"
     );
 }
@@ -484,8 +582,18 @@ fn the_divider_stands_upright() {
 fn the_divider_reads_the_panels_default_width() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        dom.find(".theoria-divider").attr("aria-valuenow"),
+        dom.find(PANEL_DIVIDER).attr("aria-valuenow"),
         Some("280"),
+        "{dom}"
+    );
+}
+
+#[test]
+fn the_sidebars_divider_reads_its_default_width() {
+    let dom = gallery_of(alpha_beta());
+    assert_eq!(
+        dom.find(SIDEBAR_DIVIDER).attr("aria-valuenow"),
+        Some("210"),
         "{dom}"
     );
 }
@@ -494,28 +602,43 @@ fn the_divider_reads_the_panels_default_width() {
 fn the_divider_reads_the_panels_least() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        dom.find(".theoria-divider").attr("aria-valuemin"),
+        dom.find(PANEL_DIVIDER).attr("aria-valuemin"),
         Some("220"),
         "{dom}"
     );
 }
 
 #[test]
-fn the_divider_reads_a_width_within_its_range_before_it_is_measured() {
+fn the_sidebars_divider_reads_its_least() {
     let dom = gallery_of(alpha_beta());
-    let divider = dom.find(".theoria-divider");
-    let value = |attr| -> i32 {
-        divider
-            .attr(attr)
-            .and_then(|value| value.parse().ok())
-            .unwrap_or_else(|| panic!("{attr} is no number in {dom}"))
-    };
-    let (least, now, most) = (
-        value("aria-valuemin"),
-        value("aria-valuenow"),
-        value("aria-valuemax"),
+    assert_eq!(
+        dom.find(SIDEBAR_DIVIDER).attr("aria-valuemin"),
+        Some("160"),
+        "{dom}"
     );
-    assert!(least <= now && now <= most, "{least} <= {now} <= {most}");
+}
+
+#[test]
+fn each_divider_reads_a_width_within_its_range_before_it_is_measured() {
+    let dom = gallery_of(alpha_beta());
+    for selector in [SIDEBAR_DIVIDER, PANEL_DIVIDER] {
+        let divider = dom.find(selector);
+        let value = |attr| -> i32 {
+            divider
+                .attr(attr)
+                .and_then(|value| value.parse().ok())
+                .unwrap_or_else(|| panic!("{attr} of {selector} is no number in {dom}"))
+        };
+        let (least, now, most) = (
+            value("aria-valuemin"),
+            value("aria-valuenow"),
+            value("aria-valuemax"),
+        );
+        assert!(
+            least <= now && now <= most,
+            "{selector}: {least} <= {now} <= {most}"
+        );
+    }
 }
 
 #[test]
@@ -539,6 +662,26 @@ fn the_panel_shrinks_no_narrower_than_its_least() {
 }
 
 #[test]
+fn the_sidebar_starts_at_its_default_width() {
+    let dom = gallery_of(alpha_beta());
+    assert_eq!(
+        style(&dom, ".theoria-nav", "flex-basis"),
+        Some("210px"),
+        "{dom}"
+    );
+}
+
+#[test]
+fn the_sidebar_shrinks_no_narrower_than_its_least() {
+    let dom = gallery_of(alpha_beta());
+    assert_eq!(
+        style(&dom, ".theoria-nav", "min-width"),
+        Some("160px"),
+        "{dom}"
+    );
+}
+
+#[test]
 fn the_stage_shrinks_no_narrower_than_200px() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
@@ -549,7 +692,13 @@ fn the_stage_shrinks_no_narrower_than_200px() {
 }
 
 #[test]
-fn a_gallery_opened_at_no_such_story_shows_no_divider() {
+fn a_gallery_opened_at_no_such_story_shows_no_panels_divider() {
     let dom = opened_at(Opening::NoSuchStory("Gamma".into()));
-    assert_eq!(dom.count(".theoria-divider"), 0, "{dom}");
+    assert_eq!(dom.count(PANEL_DIVIDER), 0, "{dom}");
+}
+
+#[test]
+fn a_gallery_opened_at_no_such_story_keeps_the_sidebars_divider() {
+    let dom = opened_at(Opening::NoSuchStory("Gamma".into()));
+    assert_eq!(dom.count(SIDEBAR_DIVIDER), 1, "{dom}");
 }

@@ -75,12 +75,13 @@ exclude_re = [
     'components/controls.rs:.*(replace copy with \(\)|in copy)$',
     'components/gallery.rs:.*replace (show_in_url|replace_url|save) with \(\)',
     'components/gallery.rs:.*replace storage -> ',
-    # The divider's pointer capture and its measure of the drawn stage and
-    # panel run only in its `on:` handlers, and a leptotes render draws no
-    # element to measure, so `measure` is `None` there already. theoria-e2e
-    # drags the divider, presses keys on it, and focuses it.
+    # A divider's pointer capture and its measure of the drawn stage and
+    # column run only in its `on:` handlers and an `Effect`, and a leptotes
+    # render draws no element to measure, so `measure` is `None` there
+    # already. theoria-e2e drags each divider, presses keys on it, and
+    # focuses it.
     'components/gallery.rs:.*replace capture with \(\)',
-    'components/gallery.rs:.*replace Columns::measure -> ',
+    'components/gallery.rs:.*replace Divider::measure -> ',
     # Reading them is equivalent without `csr`: `story_in_url`, `location`,
     # and `load` are `None` there already, and the other values these
     # mutants give `location` and `load` name no story (no `story` key in

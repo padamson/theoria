@@ -293,7 +293,14 @@ const GALLERY_INDEX_HTML: &str = r#"<!DOCTYPE html>
          list in the nav (or a tall stage/panel) never scrolls the others out
          of view; only that one column's content scrolls. */
       .theoria { display: flex; gap: 16px; padding: 16px 22px; height: 100vh; box-sizing: border-box; }
-      .theoria-nav { flex: 0 0 210px; overflow-y: auto; height: 100%; }
+      /* The gallery sets the sidebar's width and least, as it does the
+         panel's. Flexbox shrinks a column by its factor times its width, so
+         with the panel's factor a thousand times the sidebar's, a window too
+         narrow for the widths shrinks the panel to its least before the
+         sidebar, which gives up less than a pixel meanwhile. (A factor under
+         1 on the sidebar would not do: a column left to shrink alone with
+         one gives up only that fraction of what the row is over.) */
+      .theoria-nav { flex: 0 1 auto; overflow-y: auto; height: 100%; }
       .theoria-nav ul { list-style: none; margin: 0; padding: 0; }
       .theoria-nav ul.collapsed { display: none; }
       /* Leaf rows: flat, full-width, subtle hover; the selected one is accented. */
@@ -312,13 +319,13 @@ const GALLERY_INDEX_HTML: &str = r#"<!DOCTYPE html>
          how wide the panel is drawn. */
       .theoria-stage { flex: 1 1 0; background: #fff; border: 1px solid #e3dccb; border-radius: 12px; padding: 16px; min-height: 200px; overflow: auto; height: 100%; box-sizing: border-box; }
       .theoria-missing { margin: 0; color: #8a8275; }
-      /* Right-hand panel: Markdown description, controls, and show-code. */
-      /* The divider fills the 16px between stage and panel: 8px wide, and
-         pulled 12px into each of the gaps either side of it. */
+      /* A divider fills the 16px between the stage and the column beside it:
+         8px wide, and pulled 12px into each of the gaps either side of it. */
       .theoria-divider { flex: 0 0 8px; margin: 0 -12px; border-radius: 4px; cursor: col-resize; touch-action: none; }
       .theoria-divider:hover { background: #e3dccb; }
       .theoria-divider:focus-visible { background: #e3dccb; outline: 2px solid #5c6b4f; outline-offset: -2px; }
-      .theoria-panel { flex: 0 1 auto; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; height: 100%; box-sizing: border-box; }
+      /* Right-hand panel: Markdown description, controls, and show-code. */
+      .theoria-panel { flex: 0 1000 auto; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; height: 100%; box-sizing: border-box; }
       /* The panel scrolls; its parts keep their height rather than shrink. */
       .theoria-panel > * { flex: none; }
       .theoria-md { font-size: 13px; line-height: 1.55; color: #4a463d; }
