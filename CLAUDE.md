@@ -58,7 +58,8 @@ without `--run-ignored all` nextest exits with "no tests to run", and with
 it a test fails, naming the build command, when the gallery is missing.
 
 `serve` rebuilds on any change under the stories crate's `src/`, which the
-generated `Trunk.toml` watches (theoria's own, for `theoria-e2e.toml`). A change to the
+generated `Trunk.toml` watches (theoria's own, for `theoria-e2e.toml`), and
+under the paths the config's `stylesheets` and `copy-dirs` name. A change to the
 config file or to `Cargo.lock` needs a re-run, because the harness is
 generated once at start, with a copy of the lockfile.
 

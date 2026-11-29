@@ -5,3 +5,6 @@ crate = "theoria"
 path = "crates/theoria"
 aggregator = "theoria::stories"
 features = ["stories"]
+# A site's stylesheet and the folder its `url()` reaches.
+stylesheets = ["crates/theoria-e2e/site/site.css"]
+copy-dirs = ["crates/theoria-e2e/site/assets"]

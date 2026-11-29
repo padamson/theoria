@@ -26,6 +26,8 @@ serde = { version = "1", features = ["derive"] }
 toml = "1"
 
 [dev-dependencies]
+# Parses the generated `index.html` for the tests' selector queries.
+leptotes = { git = "https://github.com/padamson/leptotes", branch = "main" }
 tempfile = "3"
 
 [lints]

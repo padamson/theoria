@@ -56,6 +56,7 @@ Backlog priority tiers (and Rust/Leptos difficulty + rationale) come from the
 | T14 | **A URL for each story**: `?story=<full name>` opens it; e2e drives stories by URL | T14.0 done ([T14](T14-deep-linking.md)) |
 | T18 | **Struct playgrounds**: `#[derive(StoryArg)]`, a control per field, groups, reset, the value as code | ✅ done ([T18](T18-struct-playgrounds.md)) |
 | T19 | **Resizable columns**: drag the divider between the stage and a side column | ✅ done ([T19](T19-resizable-columns.md)) |
+| T21 | **A site's stylesheets and assets**: `stylesheets` and `copy-dirs` in `theoria.toml` | ✅ done ([T21](T21-site-stylesheets.md)) |
 
 **Backlog** (pull when an slp slice needs it)
 

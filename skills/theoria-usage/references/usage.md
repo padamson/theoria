@@ -124,8 +124,21 @@
   tests with `--features stories` in the hook and in CI.
 - `theoria.toml`, `[gallery]` table: `crate` (package name), `path` (to
   the crate, relative to the config file), `aggregator` (path of the fn
-  returning `Stories`), and `features` (`csr` is added). An unknown key
-  is an error.
+  returning `Stories`), `features` (`csr` is added), `stylesheets`, and
+  `copy-dirs`. An unknown key is an error.
+- `stylesheets` and `copy-dirs` give the gallery's page a site's CSS and
+  the folders it loads from, both relative to the config file:
+  `stylesheets = ["../../brand/wordmark.css"]` and `copy-dirs =
+  ["../../brand/fonts"]` for a stylesheet whose `@font-face` loads
+  `fonts/cabin-latin.woff2`. Trunk puts the stylesheets at the root of the
+  built gallery and copies each folder there under its own name, so a
+  relative `url()` that starts with that name resolves as it does on the
+  site. The stylesheets follow the gallery's own styles, so a
+  site rule on `body` wins. A path that is not a file (for `stylesheets`)
+  or a folder (for `copy-dirs`), a path with a `"`, and two folders of one
+  name fail the run, naming them. `serve` rebuilds
+  when one of them changes. Without them a component that takes its font
+  from the site's CSS draws in the gallery's.
 - `Stories`: what the aggregator returns, built with `.into()` from a
   `Vec<Story>` or `.collect()` from an iterator of them; it also iterates
   and extends, so per-module aggregators combine. `stories.gallery()` is

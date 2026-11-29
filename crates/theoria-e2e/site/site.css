@@ -1,0 +1,3 @@
+/* A site's stylesheet, for theoria's own e2e gallery. The probe is a blank
+   1px image, so the gallery looks the same with it. */
+:root { background-image: url("assets/probe.svg"); }

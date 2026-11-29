@@ -316,6 +316,39 @@ fn the_gallery_is_built_from_what_the_workspace_lockfile_records() -> Result<()>
     Ok(())
 }
 
+/// `theoria-e2e.toml` gives the gallery `crates/theoria-e2e/site/site.css`,
+/// which sets the root's background to `url("assets/probe.svg")`, and the
+/// folder `crates/theoria-e2e/site/assets`. The browser resolves that `url()`
+/// against wherever Trunk put the stylesheet, as it does a site's
+/// `@font-face`, so the probe loads only if the folder was copied there.
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_url_in_a_site_stylesheet_reaches_the_folder_copied_beside_it() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        let probe =
+            std::fs::read_to_string(repo_root().join("crates/theoria-e2e/site/assets/probe.svg"))
+                .context("read the probe")?;
+
+        let fetched: String = page
+            .evaluate::<(), String>(
+                r#"async () => {
+                    const image = getComputedStyle(document.documentElement).backgroundImage;
+                    const url = image.match(/^url\("(.*)"\)$/)?.[1];
+                    if (!url) return `no url() on the root: ${image}`;
+                    const response = await fetch(url);
+                    return response.ok ? await response.text() : `${url}: ${response.status}`;
+                }"#,
+                None,
+            )
+            .await
+            .context("fetch what the stylesheet's url() names")?;
+
+        assert_eq!(fetched, probe);
+        Ok(())
+    })
+    .await
+}
+
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn every_story_opens_by_its_url_and_renders() -> Result<()> {

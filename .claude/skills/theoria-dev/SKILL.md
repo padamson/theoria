@@ -84,8 +84,11 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   derive's refusals and field kinds are tested in theoria-macros on
   `named_fields` and `field_kinds`; what a derived struct draws and feeds
   is tested on structs that derive it in `lib.rs`'s `derive_tests`.
-- **CLI:** `render` returns the harness's `Cargo.toml`, `src/main.rs`, and
-  `Trunk.toml` as strings, and the tests parse the TOML and compare values.
+- **CLI:** `render` returns the harness's `Cargo.toml`, `src/main.rs`,
+  `index.html`, and `Trunk.toml` as strings, and the tests parse the TOML
+  and compare values, and query the page through `leptotes::Dom::parse`.
+  A browser test in theoria-e2e checks that a `url()` in the fixture
+  stylesheet (`crates/theoria-e2e/site/`) reaches the copied folder.
   `run` is tested with the arguments a shell would pass, for its exit code
   and the files it writes.
   `generate` is tested only for the wiring: each rendered string reaches
@@ -121,7 +124,15 @@ can call (`Bounded::set`), so only the handler's wiring is left to e2e.
 
 `generate` writes `Cargo.toml`, `src/main.rs`, `index.html`, and
 `Trunk.toml` under `target/theoria/gallery/<crate>/`, one directory per
-gallery so two configs do not clobber each other. `csr` is appended to the
+gallery so two configs do not clobber each other. `index.html` is the
+gallery's styles followed by a Trunk `rel="css"` link for each of the
+config's `stylesheets` and a `rel="copy-dir"` link for each of its
+`copy-dirs`, which `assets` resolves against the config file's directory
+and refuses, before anything is written, when a path is not a file or a
+folder, holds a `"`, or is a second folder of one name. Each `href` is
+relative to the harness folder (`relative`), since Trunk joins it to the
+page's folder even when it is absolute, and is written unescaped, since
+Trunk decodes no entities. `csr` is appended to the
 target crate's features. The harness is its own workspace, so `generate`
 also copies in the `Cargo.lock` the stories crate builds on, on every run:
 `cargo locate-project --workspace` names the crate's workspace (its own
@@ -143,7 +154,7 @@ mount. That holds for theoria's own gallery too, with no special case.
 otherwise), since cargo does not let a dependency entry enable a transitive
 feature. A crate that does not forward it fails the gallery build with
 ``no method named `mount` ``, where it would otherwise run without the
-URL and `localStorage` code. `Trunk.toml` watches the target crate's `src/`, not
+URL and `localStorage` code. `Trunk.toml` watches the target crate's `src/` and the site's files, not
 the harness, whose `dist/` would loop the rebuild. The variable parts of
 the TOML are built as `toml::Value`s, so a Windows path is escaped, and
 `main` resolves the config with `std::path::absolute`, not `canonicalize`,

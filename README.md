@@ -88,6 +88,21 @@ aggregator = "my_components::all_stories"
 features = ["stories"]
 ```
 
+The gallery's page loads only its own styles, so a component that relies on
+your site's stylesheet (a font's `@font-face`, say) draws without it. Name the
+stylesheet, and the folders its `url()`s point into, in the same table. Both
+are relative to `theoria.toml`. Trunk puts the stylesheet at the root of the
+built gallery and copies each folder there under its own name, so a relative
+`url()` that starts with that name resolves as it does on your site:
+
+```toml
+stylesheets = ["../../brand/wordmark.css"]
+copy-dirs = ["../../brand/fonts"]   # wordmark.css loads fonts/cabin-latin.woff2
+```
+
+The site's stylesheets come after the gallery's own styles, so where both
+match an element (`body`, say), the site's rule wins.
+
 Then build the CLI in your own workspace, from the same theoria commit as
 your stories. `Cargo.lock` records that commit, so when it moves (by hand or
 through Dependabot) the CLI moves with it. Add a package for it, say `tools/gallery`, whose one dependency is `theoria-cli`, written the
