@@ -1,12 +1,14 @@
 //! leptotes component tests for `Gallery`.
 
+use std::collections::BTreeSet;
+
 use leptos::prelude::*;
 use leptotes::Dom;
 
 use super::Gallery;
 use super::gallery::{
-    Drag, Opening, PANEL, SIDEBAR, Step, gallery_opened_at, opening, starts_a_drag, story_href,
-    story_in, with_story,
+    Drag, GALLERY_CSS, Opening, PANEL, SIDEBAR, Step, gallery_opened_at, opening, starts_a_drag,
+    story_href, story_in, with_story,
 };
 use super::story_nav_tests::badges;
 use crate::{Arg, Stories, Story};
@@ -29,6 +31,70 @@ fn stories_gallery_is_the_gallery_over_its_stories() {
         leptotes::render(move || stories.gallery()),
         gallery_of(alpha_beta()).to_string()
     );
+}
+
+#[test]
+fn the_gallery_carries_its_own_stylesheet() {
+    let dom = gallery_of(alpha_beta());
+    assert_eq!(dom.find("style").text_content(), GALLERY_CSS, "{dom}");
+}
+
+/// A struct arg for [`every_control`], drawn as a group of its fields.
+#[derive(Clone, Debug, Default, crate::StoryArg)]
+struct Pair {
+    /// A field with a description.
+    left: &'static str,
+    #[story_arg(color)]
+    ink: &'static str,
+}
+
+/// A story with every kind of control.
+///
+/// - and a list in its description
+#[crate::story(
+    name = "Group/Every control",
+    radius = crate::Bounded::new(0.5).min(0.0).max(1.0),
+    ink = "#000",
+    build = crate::Choice::new(["a", "b"]),
+    pair = Pair::default(),
+    extra = Some(Pair::default()),
+)]
+fn every_control(
+    on: bool,
+    count: f64,
+    label: String,
+    radius: crate::Bounded,
+    ink: crate::Color,
+    build: crate::Choice<&'static str>,
+    pair: Pair,
+    extra: Option<Pair>,
+) -> impl IntoView {
+    let shown = format!("{on} {count} {label} {radius:?} {ink:?} {build:?} {pair:?} {extra:?}");
+    view! { <p>{shown}</p> }
+}
+
+/// Whether the gallery's stylesheet has a selector naming `class`.
+fn has_rule(class: &str) -> bool {
+    let selector = format!(".{class}");
+    GALLERY_CSS.match_indices(&selector).any(|(at, _)| {
+        !GALLERY_CSS[at + selector.len()..]
+            .starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    })
+}
+
+/// Classes the gallery draws for tests and sites to select by, not to style.
+const HOOKS: [&str; 1] = ["theoria-group"];
+
+#[test]
+fn every_class_the_gallery_draws_has_a_rule() {
+    let dom = leptotes::dom(|| gallery_opened_at(vec![every_control()], Opening::Story(0)));
+    let unstyled: BTreeSet<&str> = dom
+        .attrs("[class]", "class")
+        .into_iter()
+        .flat_map(str::split_ascii_whitespace)
+        .filter(|class| !has_rule(class) && !HOOKS.contains(class))
+        .collect();
+    assert_eq!(unstyled, BTreeSet::new(), "{dom}");
 }
 
 fn first() -> impl Iterator<Item = Story> {

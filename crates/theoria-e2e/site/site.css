@@ -1,3 +1,14 @@
 /* A site's stylesheet, for theoria's own e2e gallery. The probe is a blank
-   1px image, so the gallery looks the same with it. */
+   1px image. */
 :root { background-image: url("assets/probe.svg"); }
+
+/* The page's text styles, a site's own `nav` and `aside`, and a reset like
+   Tailwind's preflight, which sets the font on `html`, in a layer of the
+   site's own. */
+@layer site {
+  html { font-family: Georgia; color: rgb(1, 2, 3); line-height: 1.5; letter-spacing: 0.05em; }
+  nav, aside { color: rgb(4, 5, 6); }
+  input, select, button { border: 0; }
+  ol, ul { list-style: none; }
+  p { margin: 0; }
+}

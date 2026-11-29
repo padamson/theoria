@@ -100,8 +100,10 @@ stylesheets = ["../../brand/wordmark.css"]
 copy-dirs = ["../../brand/fonts"]   # wordmark.css loads fonts/cabin-latin.woff2
 ```
 
-The site's stylesheets come after the gallery's own styles, so where both
-match an element (`body`, say), the site's rule wins.
+A story inherits the font and color your site gives the page (on `html` or
+`body`), whether or not your CSS puts those rules in a layer. The sidebar,
+the controls, and the panel keep the gallery's fonts, colors, and borders,
+even under a reset such as Tailwind's preflight.
 
 Then build the CLI in your own workspace, from the same theoria commit as
 your stories. `Cargo.lock` records that commit, so when it moves (by hand or

@@ -349,6 +349,110 @@ async fn a_url_in_a_site_stylesheet_reaches_the_folder_copied_beside_it() -> Res
     .await
 }
 
+/// The value `getComputedStyle` gives each of `properties` on what `locator`
+/// finds.
+async fn styles(locator: &Locator, properties: &[&str]) -> Result<Vec<String>> {
+    locator
+        .evaluate(
+            "(el, properties) => { const style = getComputedStyle(el); \
+             return properties.map(p => style.getPropertyValue(p)); }",
+            Some(properties),
+        )
+        .await
+        .with_context(|| format!("read {properties:?}"))
+}
+
+// The four tests below open the gallery under the rules
+// `crates/theoria-e2e/site/site.css` puts in `@layer site`: the page's text
+// styles, a color for `nav` and `aside`, and a reset like Tailwind's
+// preflight.
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_site_s_text_styles_for_the_page_reach_the_story_from_a_layer_of_its_own() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        select(page, "Knobs · demo").await?;
+        assert_eq!(
+            styles(
+                &page.locator("[data-testid=knobs-out]"),
+                &["color", "font-family"]
+            )
+            .await?,
+            ["rgb(1, 2, 3)", "Georgia"]
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn the_sidebar_and_panel_keep_the_gallery_s_text_styles_under_a_site_s() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        select(page, "Knobs · demo").await?;
+        let text = ["color", "font-family", "line-height", "letter-spacing"];
+        let gallery = [
+            "rgb(44, 42, 37)",
+            r#"-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif"#,
+            "normal",
+            "normal",
+        ];
+        assert_eq!(
+            [
+                styles(&locate(page, SIDEBAR), &text).await?,
+                styles(&locate(page, PANEL), &text).await?,
+            ],
+            [gallery, gallery]
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_site_reset_in_a_layer_leaves_the_controls_their_borders() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        select(page, "Knobs · demo").await?;
+        let border = ["border-top-width"];
+        assert_eq!(
+            [
+                styles(&page.locator(".theoria-panel input[type=number]"), &border).await?,
+                styles(&reset_button(page), &border).await?,
+            ],
+            [["1px"], ["1px"]]
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_site_reset_in_a_layer_leaves_a_description_its_spacing_and_markers() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        select(page, "Knobs · demo").await?;
+        let description = ".theoria-panel > .theoria-md";
+        assert_eq!(
+            [
+                styles(
+                    &page.locator(format!("{description} > p:last-child")),
+                    &["margin-top"]
+                )
+                .await?,
+                styles(
+                    &page.locator(format!("{description} ul")),
+                    &["list-style-type"]
+                )
+                .await?,
+            ],
+            [["13px"], ["disc"]]
+        );
+        Ok(())
+    })
+    .await
+}
+
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn every_story_opens_by_its_url_and_renders() -> Result<()> {

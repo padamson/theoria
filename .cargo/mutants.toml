@@ -50,12 +50,14 @@ exclude_re = [
     # cannot be called outside a proc-macro context. The logic is in
     # `story_impl`, which the tests cover.
     'replace story -> TokenStream with Default::default\(\)',
-    # theoria `Stories::mount` and the panic hook it sets, behind `csr` and
+    # theoria `Stories::mount`, the panic hook it sets, and the layer it
+    # declares, behind `csr` and
     # wasm32, which the native test build never compiles. theoria-e2e
     # mounts every gallery it opens through them, and its panic fixture
     # reads the hook's console error.
     'replace Stories::mount with \(\)',
     'replace log_to_console with \(\)',
+    'replace declare_layer_first with \(\)',
     'replace stack_with_frames -> String',
     # theoria's own story list (`components::stories`), as the stories files.
     'components/mod.rs:.*replace stories -> crate::Stories',

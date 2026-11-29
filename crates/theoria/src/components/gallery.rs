@@ -11,9 +11,20 @@ use leptos::prelude::*;
 use super::{Controls, Markdown, ShowCode, StoryNav};
 use crate::Story;
 
+/// The gallery's stylesheet.
+pub(crate) const GALLERY_CSS: &str = include_str!("gallery.css");
+
 /// `localStorage` key for the selected story name.
 const SELECTED_KEY: &str = "theoria:selected-story";
 
+/// The gallery over `stories`: the sidebar, the selected story on a stage,
+/// and its docs panel.
+///
+/// It draws its own styles. Their rules for the page are in `@layer
+/// theoria`, which [`Stories::mount`](crate::Stories::mount) declares ahead
+/// of the page's stylesheets, so that any rule of the site's for the page
+/// wins, in a layer or not. A page that mounts the gallery another way
+/// declares it there itself: `<style>@layer theoria;</style>`.
 #[component]
 pub fn Gallery(stories: Vec<Story>) -> impl IntoView {
     let names: Vec<&'static str> = stories.iter().map(|s| s.name).collect();
@@ -97,6 +108,7 @@ pub(crate) fn gallery_opened_at(stories: Vec<Story>, opened: Opening) -> impl In
     };
 
     view! {
+        <style inner_html=GALLERY_CSS></style>
         <div class="theoria">
             <StoryNav
                 names=names

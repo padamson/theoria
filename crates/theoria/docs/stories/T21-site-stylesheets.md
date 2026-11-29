@@ -15,8 +15,8 @@ points to, so that a story looks as the component will on the site.
 ## Vertical slices
 
 - **T21.0 — stylesheets and folders from `theoria.toml`** ✅
-  - [x] `stylesheets` in `[gallery]` links each file, in order, after the
-        gallery's own styles, for Trunk to bundle
+  - [x] `stylesheets` in `[gallery]` links each file, in order, for
+        Trunk to bundle
   - [x] `copy-dirs` has Trunk copy each folder beside the stylesheets,
         under its own name, so a relative `url()` in them resolves as it
         does on the site
@@ -25,6 +25,18 @@ points to, so that a story looks as the component will on the site.
         a `"`, or two folders of one name fail the run, naming them, before
         anything is written
   - [x] `serve` watches them
+- **T21.1 — the gallery's styles come with theoria** ✅ (pulled by the
+  0.1.0 release: once a CLI is installed from crates.io, styles written
+  into its page would bind every theoria it mounts)
+  - [x] `Gallery` draws its own stylesheet, the generated page has no
+        styles, and `Stories::mount` declares the `theoria` layer ahead of
+        the site's stylesheets
+  - [x] a site rule for the page, even one in a layer of its own (pyle's
+        `@layer pyle`), reaches the story
+  - [x] the sidebar and the panel keep the gallery's color when the site
+        sets the page's
+  - [x] a site's reset in a layer (Tailwind's preflight, in `@layer
+        base`) leaves the controls their borders
 
 ## Notes / refs
 
@@ -34,7 +46,6 @@ points to, so that a story looks as the component will on the site.
   `"` is refused.
 - A Tailwind input (`rel="tailwind-css"`) is not covered: the gallery draws
   components, which need the site's fonts and variables, not its utilities.
-- The gallery's own styles still live in the CLI (PLAN.md, "Known defects").
 
 ## Deferred
 
@@ -49,7 +60,3 @@ Found in review of T21.0 and left until a consumer hits them:
 - `Path::is_file` and `Path::is_dir` return false on a permission error
   too, so a path the run cannot read is reported as not a file or not a
   folder.
-- The gallery's styles are not in a cascade layer. A site rule inside an
-  `@layer` (pyle's `@layer pyle`, say) loses to an unlayered gallery rule
-  that matches the same element, whichever comes first. An `@layer
-  theoria` around the gallery's styles would let any site rule win.

@@ -1158,8 +1158,10 @@ impl Stories {
         view! { <Gallery stories=self.0 /> }
     }
 
-    /// Mount the gallery on the page's `<body>` and log any panic to the
-    /// browser console, which is all the app `theoria serve` generates does.
+    /// Mount the gallery on the page's `<body>`, declare its `theoria` layer
+    /// ahead of the page's stylesheets ([`Gallery`] says why), and log any
+    /// panic to the browser console. It is all the app `theoria serve`
+    /// generates does.
     ///
     /// It is behind `csr` so that a stories crate whose `csr` feature does
     /// not enable theoria's fails to build, where it would otherwise run
@@ -1169,8 +1171,24 @@ impl Stories {
         // Off wasm the JavaScript calls in the hook would panic inside it,
         // aborting with no message; the default hook prints to stderr there.
         #[cfg(target_arch = "wasm32")]
-        std::panic::set_hook(Box::new(log_to_console));
+        {
+            std::panic::set_hook(Box::new(log_to_console));
+            declare_layer_first();
+        }
         leptos::mount::mount_to_body(move || self.gallery());
+    }
+}
+
+/// Puts `@layer theoria;` first in the page's `<head>`, so `theoria` is the
+/// lowest layer whatever the page's stylesheets declare.
+#[cfg(all(feature = "csr", target_arch = "wasm32"))]
+fn declare_layer_first() {
+    if let Some(head) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.head())
+    {
+        head.insert_adjacent_html("afterbegin", "<style>@layer theoria;</style>")
+            .ok();
     }
 }
 

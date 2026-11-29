@@ -19,9 +19,10 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 # The `?story=` query in a story's URL, read and written the same way.
 form_urlencoded = "1"
 # Only for the gallery's localStorage and URL (the selected story across reloads
-# and links), and the console that `Stories::mount`'s panic hook logs to;
+# and links), the `<head>` that `Stories::mount` declares the gallery's layer
+# in, and the console that its panic hook logs to;
 # pulled in by the csr feature, so ssr/leptotes builds don't see it.
-web-sys = { version = "0.3", optional = true, features = ["Window", "Storage", "Location", "History", "Navigator", "Clipboard", "console"] }
+web-sys = { version = "0.3", optional = true, features = ["Window", "Document", "HtmlHeadElement", "Element", "Storage", "Location", "History", "Navigator", "Clipboard", "console"] }
 # The JavaScript stack that the panic hook adds to what it logs.
 js-sys = { version = "0.3", optional = true }
 # Waits on the clipboard write, to say whether Copy landed.

@@ -114,7 +114,7 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
 Mutation testing covers all three crates. The excluded mutants are
 reachable only end to end: `main`, `trunk`, and the `story` adapter; the
 `*.stories.rs` files and `components::stories`, which theoria-e2e opens;
-and theoria's browser-only code (the URL and `localStorage`, a click's
+and theoria's browser-only code (the layer `Stories::mount` declares, the URL and `localStorage`, a click's
 modifier keys, the control handlers' event reads, each divider's pointer
 capture and its measure of the drawn columns), which a leptotes render
 never runs. Logic an event handler runs goes in a function a native test
@@ -124,8 +124,11 @@ can call (`Bounded::set`), so only the handler's wiring is left to e2e.
 
 `generate` writes `Cargo.toml`, `src/main.rs`, `index.html`, and
 `Trunk.toml` under `target/theoria/gallery/<crate>/`, one directory per
-gallery so two configs do not clobber each other. `index.html` is the
-gallery's styles followed by a Trunk `rel="css"` link for each of the
+gallery so two configs do not clobber each other. `index.html` has no
+styles: `Gallery` draws them (`components/gallery.css`), so a CLI from one
+theoria commit shows the controls of any other, and `Stories::mount`
+declares their `theoria` layer first in `<head>`, below every layer of the
+site's. The page has a Trunk `rel="css"` link for each of the
 config's `stylesheets` and a `rel="copy-dir"` link for each of its
 `copy-dirs`, which `assets` resolves against the config file's directory
 and refuses, before anything is written, when a path is not a file or a
@@ -140,7 +143,7 @@ manifest, for a crate excluded from the workspace around it), and the
 lockfile is the one beside that manifest. Cargo keeps each package the
 harness shares with that lockfile at its version, drops the rest, and adds
 the harness itself. The stories crate is the harness's only dependency
-(`Stories::mount` sets the panic hook), so nothing else is resolved outside
+(`Stories::mount` sets the panic hook and declares the layer), so nothing else is resolved outside
 that lockfile. A crate its workspace neither lists nor excludes is
 refused, and a workspace with no lockfile yet leaves the harness's own
 lockfile as it is. The harness declares no theoria or leptos of its

@@ -375,91 +375,6 @@ const GALLERY_INDEX_HEAD: &str = r#"<!DOCTYPE html>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>theoria — component gallery</title>
     <link data-trunk rel="rust" data-wasm-opt="z" />
-    <style>
-      html, body { height: 100%; }
-      body { margin: 0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: #faf7f1; color: #2c2a25; }
-      /* Each column scrolls independently within the viewport — a long story
-         list in the nav (or a tall stage/panel) never scrolls the others out
-         of view; only that one column's content scrolls. */
-      .theoria { display: flex; gap: 16px; padding: 16px 22px; height: 100vh; box-sizing: border-box; }
-      /* The gallery sets the sidebar's width and least, as it does the
-         panel's. Flexbox shrinks a column by its factor times its width, so
-         with the panel's factor a thousand times the sidebar's, a window too
-         narrow for the widths shrinks the panel to its least before the
-         sidebar, which gives up less than a pixel meanwhile. (A factor under
-         1 on the sidebar would not do: a column left to shrink alone with
-         one gives up only that fraction of what the row is over.) */
-      .theoria-nav { flex: 0 1 auto; overflow-y: auto; height: 100%; }
-      .theoria-nav ul { list-style: none; margin: 0; padding: 0; }
-      .theoria-nav ul.collapsed { display: none; }
-      /* Leaf rows: flat, full-width, subtle hover; the selected one is accented. */
-      .theoria-nav a { display: flex; align-items: center; box-sizing: border-box; width: 100%; padding: 4px 8px; margin: 1px 0; border-radius: 6px; color: inherit; text-decoration: none; font-size: 13px; }
-      .theoria-nav a:hover { background: #efe9dc; }
-      .theoria-nav a[aria-current=page] { background: #5c6b4f; color: #fff; }
-      /* Marks a leaf with a docs panel (description/args/show-code) — most
-         plain stories have none, so this is the only way to tell from the list. */
-      .theoria-docs-badge { margin-left: 8px; flex: 0 0 auto; color: #b3ab9a; }
-      .theoria-nav a[aria-current=page] .theoria-docs-badge { color: #cfe0c4; }
-      /* Group headers: muted, uppercase, click to collapse. */
-      .theoria-group-label { padding: 8px 8px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #8a8275; cursor: pointer; user-select: none; }
-      .theoria-group-label:hover { color: #5c6b4f; }
-      .theoria-group-label .caret { font-size: 9px; color: #b3ab9a; }
-      /* A basis of 0, not auto, so the story's own width plays no part in
-         how wide the panel is drawn. */
-      .theoria-stage { flex: 1 1 0; background: #fff; border: 1px solid #e3dccb; border-radius: 12px; padding: 16px; min-height: 200px; overflow: auto; height: 100%; box-sizing: border-box; }
-      .theoria-missing { margin: 0; color: #8a8275; }
-      /* A divider fills the 16px between the stage and the column beside it:
-         8px wide, and pulled 12px into each of the gaps either side of it. */
-      .theoria-divider { flex: 0 0 8px; margin: 0 -12px; border-radius: 4px; cursor: col-resize; touch-action: none; }
-      .theoria-divider:hover { background: #e3dccb; }
-      .theoria-divider:focus-visible { background: #e3dccb; outline: 2px solid #5c6b4f; outline-offset: -2px; }
-      /* Right-hand panel: Markdown description, controls, and show-code. */
-      .theoria-panel { flex: 0 1000 auto; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; height: 100%; box-sizing: border-box; }
-      /* The panel scrolls; its parts keep their height rather than shrink. */
-      .theoria-panel > * { flex: none; }
-      .theoria-md { font-size: 13px; line-height: 1.55; color: #4a463d; }
-      .theoria-md > :first-child { margin-top: 0; }
-      .theoria-md h1, .theoria-md h2, .theoria-md h3 { margin: .5em 0 .3em; line-height: 1.2; }
-      .theoria-md h1 { font-size: 17px; } .theoria-md h2 { font-size: 15px; } .theoria-md h3 { font-size: 13px; }
-      .theoria-md ul, .theoria-md ol { margin: .3em 0; padding-left: 1.2em; }
-      .theoria-md code { background: #efe9dc; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
-      .theoria-md a { color: #5c6b4f; }
-      .theoria-controls { background: #fff; border: 1px solid #e3dccb; border-radius: 10px; overflow: hidden; font-size: 13px; }
-      .theoria-controls .control-row { padding: 8px 10px; border-top: 1px solid #f0eadd; }
-      .theoria-controls .control-row:first-child { border-top: none; }
-      .theoria-controls .control-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; margin-bottom: 4px; }
-      .theoria-controls .control-name { min-width: 0; color: #2c2a25; font-weight: 600; overflow-wrap: anywhere; }
-      .theoria-controls .control-switch { display: inline-flex; align-items: baseline; gap: 6px; cursor: pointer; }
-      .theoria-controls .control-type { min-width: 0; color: #5c6b4f; font-size: 12px; text-align: right; overflow-wrap: anywhere; }
-      .theoria-controls .control-input input, .theoria-controls .control-input select { width: 100%; box-sizing: border-box; padding: 3px 6px; border: 1px solid #d8d0be; border-radius: 6px; font: inherit; }
-      .theoria-controls .control-input input[type=checkbox] { width: auto; }
-      .theoria-controls .control-input select { background: #fff; }
-      .theoria-controls .theoria-reset { display: block; margin: 4px 10px 8px auto; padding: 3px 10px; border: 1px solid #d8d0be; border-radius: 6px; background: #faf7f0; color: #2c2a25; font: inherit; cursor: pointer; }
-      .theoria-controls .control-input input[type=range] { flex: 1 1 6em; min-width: 0; padding: 0; border: none; }
-      .theoria-controls .control-description { margin-bottom: 4px; }
-      .theoria-controls .control-description .theoria-md { font-size: 12px; color: #6b6558; }
-      .theoria-controls .control-description .theoria-md > :last-child { margin-bottom: 0; }
-      .theoria-controls .control-fields { margin-top: 2px; padding-left: 8px; border-left: 2px solid #e3dccb; }
-      .theoria-controls .control-fields .control-row { padding: 6px 0 6px 2px; }
-      .theoria-controls .control-code { position: relative; margin-top: 6px; }
-      .theoria-controls .control-code pre { max-height: 16em; margin: 0; padding: 8px 10px; border-radius: 6px; font-size: 12px; }
-      /* What Copy did, for a screen reader; the button's label shows it. */
-      .theoria-controls .control-copied { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      /* As wide reading Copied or Failed as reading Copy. */
-      .theoria-controls .control-copy { position: absolute; top: 4px; right: 4px; min-width: 5.5em; padding: 1px 8px; border: 1px solid #5c574b; border-radius: 4px; background: #3a372f; color: #f3eee3; font: inherit; font-size: 11px; text-align: center; cursor: pointer; }
-      .theoria-bounded { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
-      .theoria-bounded input[type=number] { flex: 1 1 4.5em; min-width: 0; }
-      .theoria-color { display: flex; gap: 8px; align-items: center; }
-      .theoria-swatch { position: relative; flex: none; width: 2.25em; height: 1.75em; box-sizing: border-box; border: 1px solid #d8d0be; border-radius: 6px; overflow: hidden; background: repeating-conic-gradient(#e3dccb 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
-      .theoria-swatch:focus-within { outline: 2px solid #5c6b4f; outline-offset: 1px; }
-      .theoria-swatch span { position: absolute; inset: 0; }
-      .theoria-controls .control-input .theoria-swatch input { position: absolute; inset: 0; height: 100%; padding: 0; border: none; opacity: 0; cursor: pointer; }
-      .theoria-color input[type=text] { flex: 1; min-width: 0; }
-      .theoria-code { font-size: 12px; }
-      .theoria-code summary { cursor: pointer; color: #5c6b4f; font-weight: 600; }
-      .theoria-code pre { margin: 8px 0 0; padding: 12px; border-radius: 10px; }
-      .theoria-code pre, .theoria-controls .control-code pre { background: #2c2a25; color: #f3eee3; overflow: auto; }
-    </style>
 "#;
 
 const GALLERY_INDEX_TAIL: &str = "  </head>
@@ -995,17 +910,12 @@ mod tests {
         );
     }
 
-    // After, so a site's rule wins over the gallery's where both match, as
-    // the site's does on its own page.
+    // The gallery's styles come with theoria's `Gallery`, so a CLI built
+    // from one theoria draws the controls of any other.
     #[test]
-    fn the_site_stylesheets_come_after_the_gallery_styles() {
-        let harness = rendered_with(&Assets {
-            stylesheets: vec!["/w/site/a.css".into(), "/w/site/b.css".into()],
-            copy_dirs: vec![],
-        });
-
-        let page = Dom::parse(&harness.index_html);
-        assert_eq!(page.count("style ~ link[rel=css]"), 2, "{page}");
+    fn the_page_has_no_style_of_its_own() {
+        let page = Dom::parse(&rendered_foo().index_html);
+        assert_eq!(page.count("style"), 0, "{page}");
     }
 
     #[test]

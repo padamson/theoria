@@ -133,8 +133,10 @@
   `fonts/cabin-latin.woff2`. Trunk puts the stylesheets at the root of the
   built gallery and copies each folder there under its own name, so a
   relative `url()` that starts with that name resolves as it does on the
-  site. The stylesheets follow the gallery's own styles, so a
-  site rule on `body` wins. A path that is not a file (for `stylesheets`)
+  site. A story inherits the font and color the site gives the page (on
+  `html` or `body`), in a layer or not; the sidebar, controls, and panel
+  keep the gallery's fonts, colors, and borders, even under a reset such
+  as Tailwind's preflight. A path that is not a file (for `stylesheets`)
   or a folder (for `copy-dirs`), a path with a `"`, and two folders of one
   name fail the run, naming them. `serve` rebuilds
   when one of them changes. Without them a component that takes its font
@@ -142,9 +144,13 @@
 - `Stories`: what the aggregator returns, built with `.into()` from a
   `Vec<Story>` or `.collect()` from an iterator of them; it also iterates
   and extends, so per-module aggregators combine. `stories.gallery()` is
-  the whole gallery as a view, and `stories.mount()` (behind theoria's
-  `csr`) mounts it on `<body>` and logs any panic to the browser console,
-  which is all the generated app does.
+  the whole gallery as a view, styles included, and `stories.mount()`
+  (behind theoria's `csr`) mounts it on `<body>`, declares its `theoria`
+  layer ahead of the page's stylesheets, and logs any panic to the browser
+  console, which is all the generated app does. A page that mounts
+  `gallery()` itself puts `<style>@layer theoria;</style>` ahead of its
+  stylesheets, or the gallery's rules for the page beat a site's that are
+  in a layer.
 - The stories crate's `csr` feature enables theoria's: `"theoria?/csr"`
   when theoria is an optional dependency (the usual `stories =
   ["dep:theoria"]`), `"theoria/csr"` when it is not. Cargo rejects the `?`
