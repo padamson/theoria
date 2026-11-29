@@ -35,3 +35,21 @@ points to, so that a story looks as the component will on the site.
 - A Tailwind input (`rel="tailwind-css"`) is not covered: the gallery draws
   components, which need the site's fonts and variables, not its utilities.
 - The gallery's own styles still live in the CLI (PLAN.md, "Known defects").
+
+## Deferred
+
+Found in review of T21.0 and left until a consumer hits them:
+
+- The hrefs are worked out from the path text, without resolving
+  symlinks, so a symlinked `target/` gives hrefs that point to the wrong
+  place, and Trunk fails the build naming the path it could not find.
+- A copy-dir that contains the harness (`copy-dirs = ["."]` in a
+  `theoria.toml` at the workspace root) is not refused. Trunk would copy
+  `target/` into the gallery, and a watch on it would loop the rebuild.
+- `Path::is_file` and `Path::is_dir` return false on a permission error
+  too, so a path the run cannot read is reported as not a file or not a
+  folder.
+- The gallery's styles are not in a cascade layer. A site rule inside an
+  `@layer` (pyle's `@layer pyle`, say) loses to an unlayered gallery rule
+  that matches the same element, whichever comes first. An `@layer
+  theoria` around the gallery's styles would let any site rule win.
