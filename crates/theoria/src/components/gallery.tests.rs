@@ -36,7 +36,13 @@ fn stories_gallery_is_the_gallery_over_its_stories() {
 #[test]
 fn the_gallery_carries_its_own_stylesheet() {
     let dom = gallery_of(alpha_beta());
-    assert_eq!(dom.find("style").text_content(), GALLERY_CSS, "{dom}");
+    // A Windows checkout gives the stylesheet CR LFs, which an HTML parser
+    // reads as LFs.
+    assert_eq!(
+        dom.find("style").text_content(),
+        GALLERY_CSS.replace("\r\n", "\n"),
+        "{dom}"
+    );
 }
 
 /// A struct arg for [`every_control`], drawn as a group of its fields.
