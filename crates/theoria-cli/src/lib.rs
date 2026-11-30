@@ -7,9 +7,10 @@
 //! commit — the gallery harness is generated on every run.
 //!
 //! The `theoria` binary is [`run`] and nothing else, so a workspace with
-//! stories can build the CLI itself, from the theoria commit in its
-//! `Cargo.lock`: a small package that depends on `theoria-cli` (written the way the
-//! workspace writes `theoria`), whose `main` is
+//! stories can build the CLI itself, so that its `Cargo.lock` records the CLI
+//! beside the theoria the stories build on: a small package that depends on
+//! `theoria-cli` (written the way the workspace writes `theoria`), whose
+//! `main` is
 //!
 //! ```no_run
 //! fn main() -> std::process::ExitCode {

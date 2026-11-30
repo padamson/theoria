@@ -20,6 +20,7 @@ rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/padamson/theoria"
 authors = ["Paul Adamson"]
+readme = "README.md"
 
 [workspace.dependencies]
 theoria-macros = { path = "crates/theoria-macros", version = "0.1.0" }
@@ -29,6 +30,8 @@ theoria-macros = { path = "crates/theoria-macros", version = "0.1.0" }
 # leaves a targeted `#[allow(unsafe_code)]` escape hatch if a future FFI
 # edge genuinely needs one.
 unsafe_code = "deny"
+# Every public item of a published crate says what it is.
+missing_docs = "warn"
 
 # The policy the crates were written under in slp.
 [workspace.lints.clippy]

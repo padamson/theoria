@@ -1,15 +1,42 @@
-//! A tiny component explorer (gallery) for Leptos.
+//! A component explorer (gallery) for Leptos: Storybook in miniature.
 //!
-//! `theoria` (Greek θεωρία, "viewing / contemplation") renders a list of named
-//! component previews ("stories") with a sidebar to switch between them, so a
-//! component can be developed and eyeballed in isolation — Storybook for Leptos,
-//! in miniature.
+//! `theoria` (Greek θεωρία, "viewing") shows a crate's components one at a
+//! time, each as a story: a named preview with a live control for each of
+//! its args, its source, and its doc comment as Markdown.
 //!
-//! Built component-driven and TDD'd with leptotes. Components live in
-//! `src/components/` Storybook-style: `<name>.rs` (component),
-//! `<name>.stories.rs` (theoria stories, behind the `stories` feature), and
-//! `<name>.tests.rs` (leptotes tests). theoria's own components double as e2e
-//! fixtures; we never nest a `Gallery` inside a `Gallery` (the infinite mirror).
+//! ```
+//! use leptos::prelude::*;
+//! use theoria::{Stories, Story, story};
+//!
+//! /// A button, as the app draws it.
+//! #[story(name = "Buttons/Primary", label = "Save")]
+//! fn primary(label: String) -> impl IntoView {
+//!     view! { <button>{label}</button> }
+//! }
+//!
+//! pub fn all_stories() -> Stories {
+//!     vec![
+//!         primary(),
+//!         Story::new("Buttons/Plain", || view! { <button>"Cancel"</button> }),
+//!     ]
+//!     .into()
+//! }
+//! ```
+//!
+//! A crate keeps its stories behind a `stories` feature, and a `theoria.toml`
+//! names the function that collects them. The `theoria` CLI, from the
+//! `theoria-cli` crate, generates a Trunk app that calls `Stories::mount` on
+//! what that function returns, and serves it. The
+//! [README](https://github.com/padamson/theoria#readme) walks through the
+//! setup.
+//!
+//! # Features
+//!
+//! - `csr`: the browser runtime, with `Stories::mount` and the URL and
+//!   `localStorage` that keep the open story and the columns' widths across
+//!   reloads. A stories crate's own `csr` enables it.
+//! - `ssr`, `hydrate`: passed through to Leptos.
+//! - `stories`: theoria's own stories, which its browser tests open.
 
 // `must_use_candidate` is a false positive for Leptos `#[component]` fns — the
 // framework consumes the returned view.
@@ -29,7 +56,6 @@ pub use components::{Gallery, StoryNav};
 /// `#[derive(StoryArg)]`, which makes a struct a `#[story]` arg (see
 /// [`StoryArg`](trait@StoryArg)).
 pub use theoria_macros::StoryArg;
-/// The `#[story]` attribute macro (see `theoria-macros`).
 pub use theoria_macros::story;
 
 /// A live, editable arg ("knob") backing a control widget. Each variant holds
@@ -37,12 +63,21 @@ pub use theoria_macros::story;
 #[derive(Clone, Copy)]
 #[non_exhaustive]
 pub enum ArgControl {
+    /// A `bool`, drawn as a checkbox.
     Bool(RwSignal<bool>),
+    /// An `f64`, drawn as a number input.
     Num(RwSignal<f64>),
+    /// A `String` or `&'static str`, drawn as a text box.
     Text(RwSignal<String>),
+    /// A [`Bounded`], drawn as a number input, with a slider when it has both
+    /// bounds.
     Bounded(RwSignal<Bounded>),
+    /// A [`Color`], drawn as a swatch beside a text field.
     Color(RwSignal<Color>),
+    /// A [`Choice`], drawn as a menu.
     Choice(ChoiceControl),
+    /// A struct that derives [`StoryArg`](trait@StoryArg), drawn as one
+    /// control per field under the arg's name.
     Group(GroupControl),
 }
 
@@ -211,6 +246,7 @@ impl<T> Choice<T> {
 pub struct Color(String);
 
 impl Color {
+    /// The color as written, such as `#243832` or `rgb(36 56 50 / 0.8)`.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -251,6 +287,7 @@ pub struct Bounded {
 }
 
 impl Bounded {
+    /// A number with no bounds and no step, starting at `value`.
     #[must_use]
     pub fn new(value: f64) -> Self {
         Self {
@@ -259,6 +296,9 @@ impl Bounded {
         }
     }
 
+    /// Bound the number below by `min`, moving the value up to it if it is
+    /// below.
+    ///
     /// # Panics
     ///
     /// If `min` is not finite, or is above the maximum.
@@ -271,6 +311,9 @@ impl Bounded {
         .checked()
     }
 
+    /// Bound the number above by `max`, moving the value down to it if it is
+    /// above.
+    ///
     /// # Panics
     ///
     /// If `max` is not finite, or is below the minimum.
@@ -296,6 +339,10 @@ impl Bounded {
         self.with_value(self.value)
     }
 
+    /// Keep the number on a step of `step`, counted from the minimum (or
+    /// from zero, without one), moving the value to the nearest step within
+    /// the bounds.
+    ///
     /// # Panics
     ///
     /// If `step` is not a finite number above zero.
@@ -312,6 +359,7 @@ impl Bounded {
         .checked()
     }
 
+    /// The number, within the bounds and on a step.
     #[must_use]
     pub fn value(self) -> f64 {
         self.value
@@ -523,6 +571,7 @@ impl Arg {
         self
     }
 
+    /// The parameter's name (without `r#`), or the field's.
     #[must_use]
     pub fn name(&self) -> &'static str {
         self.name
@@ -534,6 +583,7 @@ impl Arg {
         self.ty
     }
 
+    /// The control the arg's type picked, holding the signal it edits.
     #[must_use]
     pub fn control(&self) -> ArgControl {
         self.control

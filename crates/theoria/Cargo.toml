@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme.workspace = true
 categories = ["gui", "development-tools", "wasm"]
 keywords = ["leptos", "storybook", "components", "gallery"]
 
@@ -35,6 +36,10 @@ hydrate = ["leptos/hydrate"]
 # Compiles the colocated `*.stories.rs` files (theoria's own components as
 # fixtures). Off in production-style builds, on for the demo/gallery.
 stories = []
+
+# `Stories::mount` is behind `csr`, so docs.rs shows it.
+[package.metadata.docs.rs]
+features = ["csr"]
 
 # theoria's own UI is component-driven and TDD'd with leptotes (rendered under ssr).
 [dev-dependencies]

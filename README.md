@@ -7,7 +7,7 @@ shows them in a gallery with a sidebar, live controls, the story's source,
 and its doc comment rendered as Markdown. The name is Greek θεωρία,
 "viewing."
 
-theoria is young and its API will change. Nothing is on crates.io yet.
+theoria is young, and its API will change from one minor version to the next.
 
 ## Writing stories
 
@@ -105,12 +105,11 @@ A story inherits the font and color your site gives the page (on `html` or
 the controls, and the panel keep the gallery's fonts, colors, and borders,
 even under a reset such as Tailwind's preflight.
 
-Then build the CLI in your own workspace, from the same theoria commit as
-your stories. `Cargo.lock` records that commit, so when it moves (by hand or
-through Dependabot) the CLI moves with it. Add a package for it, say `tools/gallery`, whose one dependency is `theoria-cli`, written the
-way you write `theoria` (the same `git` and the same `branch`, `tag`, or
-`rev`; cargo locks a different reference on its own, and the two drift
-apart):
+Then build the CLI in your own workspace, beside your stories, so that
+`Cargo.lock` records it with the theoria they build on and an update moves
+the two together. Add a package for it, say `tools/gallery`, whose one
+dependency is `theoria-cli`, written the way you write `theoria` (the same
+version, or the same `git` and `branch`, `tag`, or `rev`):
 
 ```toml
 [package]
@@ -120,7 +119,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-theoria-cli = { git = "https://github.com/padamson/theoria" }
+theoria-cli = "0.1"
 ```
 
 Its `src/main.rs` is the whole CLI:
@@ -156,9 +155,10 @@ A package of its own, rather than an example in your components' crate,
 builds none of your components natively just to start the CLI, and keeps
 the CLI out of their test builds.
 
-`cargo install --locked --git https://github.com/padamson/theoria
-theoria-cli` puts a `theoria` on your PATH instead, at whatever commit
-`main` had that day, which may not match the theoria your stories build on.
+`cargo install --locked theoria-cli` puts a `theoria` on your PATH
+instead, at the version it installs, which stays put when your stories
+move to a newer theoria. A CLI older than the library fails the gallery
+build or writes it in an old shape.
 
 The generated app is its own workspace, so each run copies the `Cargo.lock`
 of your crate's workspace into it, and the gallery builds on the versions
@@ -169,7 +169,7 @@ to pass `csr` on to theoria, the way any Leptos library forwards its runtime:
 
 ```toml
 [dependencies]
-theoria = { git = "https://github.com/padamson/theoria", optional = true }
+theoria = { version = "0.1", optional = true }
 
 [features]
 stories = ["dep:theoria"]
@@ -183,8 +183,13 @@ the gallery build with ``no method named `mount` ``. The app needs the
 
 ## Agent skill
 
-`skills/theoria-usage/` holds the start of an agent skill for writing
-stories. It is hidden from installers until the API settles.
+`skills/theoria-usage/` is an agent skill for writing stories, setting up
+`theoria.toml`, and testing components alongside them. Install it into a
+project with
+
+```bash
+npx skills add padamson/theoria
+```
 
 ## Development
 

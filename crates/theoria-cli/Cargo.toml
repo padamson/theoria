@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme.workspace = true
 categories = ["command-line-utilities", "development-tools", "gui"]
 keywords = ["leptos", "storybook", "components", "trunk"]
 

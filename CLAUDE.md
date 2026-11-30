@@ -144,10 +144,9 @@ order. It is tracked, Claude Code loads it in every session here, and it
 is never shipped. The sandbox denies writes under `.claude/skills/`, so a
 session drafts a change to it elsewhere and you copy it in.
 
-`skills/theoria-usage/` is the skill theoria will ship to crates that
-write stories. It stays hidden from installers (`metadata.internal: true`)
-until the API settles. Edits to it must bump `metadata.version` in its
-`SKILL.md`; the pre-commit hook and the `Skill version guard` CI job both
+`skills/theoria-usage/` is the skill theoria ships to crates that write
+stories, installed with `npx skills add padamson/theoria`. Edits to it
+must bump `metadata.version` in its `SKILL.md`; the pre-commit hook and the `Skill version guard` CI job both
 enforce that.
 
 Skills of tools this crate depends on are managed installs, not vendored:

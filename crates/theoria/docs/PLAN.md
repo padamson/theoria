@@ -24,6 +24,10 @@ items move to "in progress" when slp pulls them.
   behavior is covered by a playwright e2e (`theoria-e2e`) driving a gallery built
   from theoria's *own* components as fixtures — never a `Gallery` inside a
   `Gallery`.
+- **`#[story]`'s constructor is always `pub fn`**, whatever the
+  function's visibility, so an aggregator in another module can collect it.
+  The function is written for the macro and nothing else calls it, so its
+  visibility says nothing a reader needs.
 - **One repository:** `theoria`, `theoria-macros`, `theoria-cli`, and
   `theoria-e2e` live and release together.
 
@@ -49,12 +53,9 @@ already ships, so they are fixed when found to matter, not pulled.
   checked out beside a consumer, an edit to theoria rebuilds the gallery
   only on the next save in the stories crate. A `watch` list in
   `theoria.toml` would cover it and any other path dependency.
-- **`#[story]` ignores attribute typos** (`story_impl`). An entry that names
-  no parameter, or one that is not `key = value`, is dropped without an
-  error, and a parameter named `name` can never get a default.
-- **`#[story]` drops the function's other attributes and visibility**
-  (`story_impl`). The generated constructor is always `pub fn`, and a
-  `#[cfg]`, `#[allow]`, or `#[deprecated]` after `#[story]` is lost.
+- **`#[story]` drops the function's other attributes** (`story_impl`). A
+  `#[cfg]`, `#[allow]`, or `#[deprecated]` on the function does not reach
+  the generated constructor.
 - **"Show code" can lose braces** (`body_source`). `trim_start_matches('{')`
   and `trim_end_matches('}')` strip every brace in a run, so a body ending
   `}}` shows unbalanced, and the fallback without source text quotes the
@@ -62,10 +63,6 @@ already ships, so they are fixed when found to matter, not pulled.
 - **Doc-comment indentation is lost** (`doc_description`). Each line is
   trimmed, so nested lists and indented code blocks render flat in autodocs.
   Strip only the one leading space rustdoc adds.
-- **The e2e suite clicks stories by text** (`theoria-e2e`,
-  `every_story_renders_and_selects`). Two stories with the same leaf label in
-  different groups make the click ambiguous. Click by index on the sidebar's
-  buttons.
 - **A group's label is a clickable `<div>`** (`StoryNav`, `render_nodes`).
   A keyboard cannot reach it to open or close the group, nothing tells a
   screen reader whether the group is open, and the caret glyph is read as

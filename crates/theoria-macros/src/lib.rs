@@ -27,6 +27,43 @@ use syn::{
     ext::IdentExt, parse::Parser, punctuated::Punctuated, spanned::Spanned,
 };
 
+/// Turns a function into a story, with a live control for each typed
+/// parameter.
+///
+/// ```rust,ignore
+/// use leptos::prelude::*;
+/// use theoria::{Bounded, story};
+///
+/// /// A button, drawn as the app draws it.
+/// #[story(name = "Buttons/Primary", label = "Save", radius = Bounded::new(0.25).min(0.0).max(1.0))]
+/// fn primary(label: String, radius: Signal<Bounded>) -> impl IntoView {
+///     view! { <button style:border-radius=move || format!("{}rem", radius.get().value())>{label}</button> }
+/// }
+/// ```
+///
+/// generates `pub fn primary() -> theoria::Story`, which a crate's
+/// aggregator collects into its `theoria::Stories`. The constructor is `pub`
+/// whatever the function's own visibility, so an aggregator in another
+/// module can reach it; the function's attributes other than its doc
+/// comment are not carried over.
+///
+/// - A parameter's type picks its control: `bool`, `f64`, `String`,
+///   `theoria::Bounded`, `theoria::Color`, `theoria::Choice<V>`, a struct
+///   that derives `theoria::StoryArg` (or an `Option` of one), or a
+///   `Signal<T>` over any of them. Any other type is a compile error at the
+///   parameter. A plain parameter is read inside the view, so an edit to it
+///   runs the whole body again; a `Signal<T>` parameter is the arg's signal,
+///   and an edit redraws only what reads it.
+/// - `name = "..."` names the story, with each `/` a level of the sidebar;
+///   without it the story takes the function's name.
+/// - Every other `key = value` is the default of the parameter it names,
+///   written as the arg's value (`width = 12.0` for an `f64`), or as a
+///   `&'static str` for a `String` or a `Color`. A parameter missing from
+///   the attribute starts at `Default::default()`, except a `Choice`, which
+///   needs its list. A key that names no parameter is a compile error, and
+///   so is a parameter called `name`.
+/// - The doc comment is the story's Markdown description, and the body's
+///   source is what the gallery's "show code" shows.
 #[proc_macro_attribute]
 pub fn story(attr: TokenStream, item: TokenStream) -> TokenStream {
     // Thin adapter to the testable `proc_macro2` core; all logic lives in
