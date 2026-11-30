@@ -455,6 +455,31 @@ async fn a_site_reset_in_a_layer_leaves_a_description_its_spacing_and_markers() 
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_site_reset_in_a_layer_leaves_each_markdown_block_its_look() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        select(page, "Markdown · every block").await?;
+        let md = |block: &str| page.locator(format!(".theoria-stage .theoria-md > {block}"));
+        assert_eq!(
+            [
+                styles(&md("h4"), &["font-weight", "font-size"]).await?,
+                styles(&md("blockquote"), &["margin-top", "border-left-width"]).await?,
+                styles(&md("pre"), &["margin-top", "padding-top"]).await?,
+                styles(&md("hr"), &["margin-top", "border-top-width"]).await?,
+            ],
+            [
+                ["700", "13px"],
+                ["13px", "3px"],
+                ["13px", "8px"],
+                ["13px", "1px"],
+            ]
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn every_story_opens_by_its_url_and_renders() -> Result<()> {
     with_site(assert_every_story_opens_by_its_url).await
 }

@@ -22,6 +22,9 @@ mod controls_stories;
 #[path = "gallery.stories.rs"]
 mod gallery_stories;
 #[cfg(feature = "stories")]
+#[path = "markdown.stories.rs"]
+mod markdown_stories;
+#[cfg(feature = "stories")]
 #[path = "show_code.stories.rs"]
 mod show_code_stories;
 #[cfg(feature = "stories")]
@@ -36,6 +39,7 @@ pub fn stories() -> crate::Stories {
         .into_iter()
         .chain(controls_stories::stories())
         .chain(show_code_stories::stories())
+        .chain(markdown_stories::stories())
         .chain(gallery_stories::stories())
         .collect()
 }

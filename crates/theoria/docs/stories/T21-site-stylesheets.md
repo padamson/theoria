@@ -36,7 +36,8 @@ points to, so that a story looks as the component will on the site.
   - [x] the sidebar and the panel keep the gallery's color when the site
         sets the page's
   - [x] a site's reset in a layer (Tailwind's preflight, in `@layer
-        base`) leaves the controls their borders
+        base`) leaves the controls their borders, and each Markdown block
+        of a description its spacing, markers, and weight
 
 ## Notes / refs
 

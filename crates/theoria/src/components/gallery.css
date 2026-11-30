@@ -9,7 +9,7 @@
 }
 /* The sidebar and the panel take none of the text styles a site gives the
    page. */
-.theoria-nav, .theoria-panel { font: 16px/normal -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; letter-spacing: normal; text-transform: none; color: #2c2a25; }
+.theoria-nav, .theoria-panel { font: medium/normal -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; letter-spacing: normal; text-transform: none; color: #2c2a25; }
 /* Each column scrolls independently within the viewport — a long story
    list in the nav (or a tall stage/panel) never scrolls the others out
    of view; only that one column's content scrolls. */
@@ -52,11 +52,15 @@
 .theoria-md { font-size: 13px; line-height: 1.55; color: #4a463d; }
 .theoria-md > :first-child { margin-top: 0; }
 .theoria-md p { margin: 1em 0; }
-.theoria-md h1, .theoria-md h2, .theoria-md h3 { margin: .5em 0 .3em; font-weight: bold; line-height: 1.2; }
-.theoria-md h1 { font-size: 17px; } .theoria-md h2 { font-size: 15px; } .theoria-md h3 { font-size: 13px; }
+.theoria-md :is(h1, h2, h3, h4, h5, h6) { margin: .5em 0 .3em; font-size: 13px; font-weight: bold; line-height: 1.2; }
+.theoria-md h1 { font-size: 17px; } .theoria-md h2 { font-size: 15px; }
 .theoria-md ul, .theoria-md ol { margin: .3em 0; padding-left: 1.2em; }
 .theoria-md ul { list-style: disc; } .theoria-md ol { list-style: decimal; }
 .theoria-md code { background: #efe9dc; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+.theoria-md blockquote { margin: 1em 0; padding-left: 10px; border-left: 3px solid #e3dccb; color: #6b6558; }
+.theoria-md pre { margin: 1em 0; padding: 8px 10px; border-radius: 6px; background: #efe9dc; overflow: auto; }
+.theoria-md pre code { padding: 0; }
+.theoria-md hr { margin: 1em 0; border: 0; border-top: 1px solid #e3dccb; }
 .theoria-md a { color: #5c6b4f; text-decoration: underline; }
 .theoria-controls { background: #fff; border: 1px solid #e3dccb; border-radius: 10px; overflow: hidden; font-size: 13px; }
 .theoria-controls .control-row { padding: 8px 10px; border-top: 1px solid #f0eadd; }

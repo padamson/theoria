@@ -10,5 +10,6 @@
   nav, aside { color: rgb(4, 5, 6); }
   input, select, button { border: 0; }
   ol, ul { list-style: none; }
-  p { margin: 0; }
+  p, blockquote, pre, hr { margin: 0; padding: 0; border: 0; }
+  h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
 }
