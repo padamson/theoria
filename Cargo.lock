@@ -1030,11 +1030,13 @@ dependencies = [
 [[package]]
 name = "leptotes"
 version = "0.1.0"
-source = "git+https://github.com/padamson/leptotes?branch=main#f489a7f844b95e010a5904d5b862386e313340a6"
+source = "git+https://github.com/padamson/leptotes?branch=main#79238717a872e6bfbed9e170d7bf64fead2bbce5"
 dependencies = [
+ "cssparser",
  "html5ever",
  "leptos",
  "scraper",
+ "web-sys",
 ]
 
 [[package]]
