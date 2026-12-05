@@ -47,6 +47,7 @@ fn the_gallery_carries_its_own_stylesheet() {
 
 /// A struct arg for [`every_control`], drawn as a group of its fields.
 #[derive(Clone, Debug, Default, crate::StoryArg)]
+#[story_arg(seed = Pair::default())]
 struct Pair {
     /// A field with a description.
     left: &'static str,

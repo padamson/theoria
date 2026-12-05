@@ -659,7 +659,7 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "`Signal<{Self}>` cannot be a #[story] arg",
         label = "no control for a signal of this type",
-        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` of one that is also `Default`"
+        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` of one with a seed"
     )]
     pub trait Plain: super::StoryArg<Value = Self> + Clone + Send + Sync + 'static {
         /// The arg's value, read from its controls, and the arg.
@@ -684,7 +684,7 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "a field of type `{Self}` has no control",
         label = "no control for this field's type",
-        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` of one that is also `Default`; `#[story_arg(skip)]` keeps its value"
+        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` of one with a seed; `#[story_arg(skip)]` keeps its value"
     )]
     pub trait Field: Sized + Send + Sync + 'static {
         fn field(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg);
@@ -746,9 +746,20 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "`Option<{Self}>` has no control",
         label = "not a struct that derives StoryArg",
-        note = "an `Option` arg or field holds a struct that derives StoryArg and Default"
+        note = "an `Option` arg or field holds a struct that derives StoryArg"
     )]
     pub trait Struct: std::fmt::Debug {}
+
+    /// A struct with `#[story_arg(seed = ...)]`, which an `Option` of it
+    /// starts its fields at when it starts at `None`.
+    #[diagnostic::on_unimplemented(
+        message = "`Option<{Self}>` needs a seed for its fields",
+        label = "`{Self}` has no seed",
+        note = "give the struct #[story_arg(seed = ...)], where an `Option` of it starts its fields when it starts at `None`"
+    )]
+    pub trait Seeded: Sized {
+        fn seed() -> Self;
+    }
 
     pub fn read<T: Clone + Send + Sync + 'static>(signal: Signal<T>) -> T {
         signal.get()
@@ -804,21 +815,21 @@ pub mod __private {
 /// derives `StoryArg` too is a group of its own fields, under the field's
 /// name. An `Option` of such a struct, as a field or a parameter, is the
 /// same group with a switch: off is `None`, and on again brings back the
-/// fields as they were left. The struct must be `Default` too, which is
-/// where the fields start when the arg starts at `None`.
+/// fields as they were left. The struct needs `#[story_arg(seed = ...)]`
+/// too, which is where the fields start when the arg starts at `None`.
 ///
 /// ```
 /// use leptos::prelude::*;
 /// use theoria::{StoryArg, story};
 ///
-/// #[derive(Clone, Debug, Default, StoryArg)]
-/// #[story_arg(color)]
+/// #[derive(Clone, Debug, StoryArg)]
+/// #[story_arg(color, seed = Palette { paper: "#0d1117", ink: "#e6edf3" })]
 /// struct Palette {
 ///     paper: &'static str,
 ///     ink: &'static str,
 /// }
 ///
-/// #[story(dark = Some(Palette { paper: "#0d1117", ink: "#e6edf3" }))]
+/// #[story(dark = None)]
 /// fn page(dark: Signal<Option<Palette>>) -> impl IntoView {
 ///     view! { <main style:background=move || dark.get().map(|dark| dark.paper)>"Hello"</main> }
 /// }
@@ -835,18 +846,21 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// An `Option` of anything but such a struct has no control:
+/// A seed is a value of the struct, and anything else is a compile error at
+/// the seed:
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0308
 /// use theoria::StoryArg;
 ///
 /// #[derive(Clone, Debug, StoryArg)]
-/// struct Card {
-///     width: Option<f64>,
+/// #[story_arg(seed = 5)]
+/// struct Palette {
+///     paper: String,
 /// }
 /// ```
 ///
-/// and an `Option` of a struct that is not `Default` does not compile:
+/// An `Option` of anything but such a struct has no control, and an `Option`
+/// of a struct with no seed does not compile:
 ///
 /// ```compile_fail,E0277
 /// use leptos::prelude::*;
@@ -860,6 +874,16 @@ pub mod __private {
 /// #[story]
 /// fn page(dark: Option<Palette>) -> impl IntoView {
 ///     view! { <main>"Hello"</main> }
+/// }
+/// ```
+///
+///
+/// ```compile_fail,E0277
+/// use theoria::StoryArg;
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// struct Card {
+///     width: Option<f64>,
 /// }
 /// ```
 ///
@@ -916,7 +940,7 @@ pub mod __private {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be a #[story] arg",
     label = "no control for this type",
-    note = "a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, an `Option` of one that is also `Default`, or a `Signal` of one (not an `RwSignal`)"
+    note = "a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, an `Option` of one with a seed, or a `Signal` of one (not an `RwSignal`)"
 )]
 pub trait StoryArg: Sized + __private::Sealed {
     /// What the arg's control edits.
@@ -1010,18 +1034,18 @@ impl<T: Clone + Send + Sync + 'static> StoryArg for Choice<T> {
     }
 }
 
-impl<T: __private::Struct + __private::Plain + Default> __private::Sealed for Option<T> {}
+impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Sealed for Option<T> {}
 
-impl<T: __private::Struct + __private::Plain + Default> __private::Plain for Option<T> {
+impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Plain for Option<T> {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
         let on = RwSignal::new(start.is_some());
-        let (fields, group) = T::arg(name, ty, start.unwrap_or_default());
+        let (fields, group) = T::arg(name, ty, start.unwrap_or_else(T::seed));
         let value = Signal::derive(move || on.get().then(|| fields.get()));
         (value, group.switched(on).showing(value))
     }
 }
 
-impl<T: __private::Struct + __private::Plain + Default> StoryArg for Option<T> {
+impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for Option<T> {
     type Value = Self;
     type Init = Self;
 
@@ -2546,22 +2570,14 @@ mod derive_tests {
         });
     }
 
+    /// The seed is not `Shade`'s values in any story, so a test can tell
+    /// where the fields started.
     #[derive(Clone, Debug, StoryArg)]
+    #[story_arg(seed = Shade { ink: "#111111", depth: 1.0 })]
     struct Shade {
         #[story_arg(color)]
         ink: &'static str,
         depth: f64,
-    }
-
-    /// Not `Shade`'s values in any story, so a test can tell where the
-    /// fields started.
-    impl Default for Shade {
-        fn default() -> Self {
-            Self {
-                ink: "#111111",
-                depth: 1.0,
-            }
-        }
     }
 
     #[derive(Clone, Debug, StoryArg)]
@@ -2774,7 +2790,7 @@ mod derive_tests {
     }
 
     #[test]
-    fn switching_on_from_none_starts_the_fields_at_the_types_default() {
+    fn switching_on_from_none_starts_the_fields_at_the_types_seed() {
         let dom = leptotes::dom(|| {
             let story = lit_off();
             switch(&story).set(true);
@@ -2814,7 +2830,7 @@ mod derive_tests {
     }
 
     #[test]
-    fn a_reset_of_an_arg_that_started_at_none_puts_the_fields_at_the_types_default() {
+    fn a_reset_of_an_arg_that_started_at_none_puts_the_fields_at_the_types_seed() {
         Owner::new().with(|| {
             let story = lit_off();
             switch(&story).set(true);
@@ -2855,6 +2871,21 @@ mod derive_tests {
             let on = glowing().arg("glow").unwrap().switch().expect("a switch");
             assert!(!on.get_untracked());
         });
+    }
+
+    #[test]
+    fn switching_an_option_parameter_on_from_none_starts_the_fields_at_the_types_seed() {
+        let dom = leptotes::dom(|| {
+            let story = glowing();
+            story
+                .arg("glow")
+                .unwrap()
+                .switch()
+                .expect("a switch")
+                .set(true);
+            story.view()
+        });
+        assert_eq!(dom.find("p").attr("data-depth"), Some("1"), "{dom}");
     }
 
     /// The code the story's arg called `name` shows.

@@ -507,7 +507,8 @@ struct Size {
     edge: Edge,
 }
 
-#[derive(Clone, Debug, Default, StoryArg)]
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Edge { depth: 0.0 })]
 struct Edge {
     depth: f64,
 }

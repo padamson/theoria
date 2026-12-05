@@ -68,11 +68,13 @@
   outer struct's `color` does not reach into it. An `Option` of such a
   struct, as a field (`dark: Option<Palette>`) or a parameter, is the same
   group with a switch in its head: off is `None`, and on again brings back
-  the fields as they were left. The struct must also be `Default`, which
-  is where its fields start when the arg starts at `None`; without it the
-  arg does not compile ("the trait bound `Palette: std::default::Default` is not satisfied"), and an `Option` of anything else has no control ("`Option<u32>` has no control"). Write a
-  `Default` whose values are worth starting from, since a derived one gives
-  empty text. The switch is the arg's `switch()`, an
+  the fields as they were left. The struct needs a seed,
+  `#[story_arg(seed = DARK)]` on the struct (any expression of the
+  struct's type, which can name a private `const`), which is where the
+  fields start when the arg starts at `None`; it needs no `Default`.
+  Without a seed the arg does not compile ("`Option<Palette>` needs a
+  seed for its fields"), and an `Option` of anything else has no control
+  ("`Option<u32>` has no control"). The switch is the arg's `switch()`, an
   `RwSignal<bool>` (`None` for an arg that has none), and a reset puts it
   back with the fields.
   A field of any other type is a compile error at the field ("a field of

@@ -56,6 +56,16 @@ already ships, so they are fixed when found to matter, not pulled.
 - **`#[story]` drops the function's other attributes** (`story_impl`). A
   `#[cfg]`, `#[allow]`, or `#[deprecated]` on the function does not reach
   the generated constructor.
+- **A panic as a story is built is not logged** (`Stories::mount`). The
+  harness runs `aggregator().mount()`, so every story is built before
+  `mount` sets the console panic hook, and a builder's panic (`Bounded`
+  with its min above its max, an empty `Choice`, a second description)
+  reaches the browser as `RuntimeError: unreachable`, with no message. The
+  root fix makes `Stories` lazy, holding `fn() -> Story` and building them
+  in `mount`, which changes every aggregator (`vec![yard]`, not
+  `vec![yard()]`); the narrow one has each story's constructor set the
+  hook first. A native test that calls the aggregator shows the message
+  meanwhile.
 - **"Show code" can lose braces** (`body_source`). `trim_start_matches('{')`
   and `trim_end_matches('}')` strip every brace in a run, so a body ending
   `}}` shows unbalanced, and the fallback without source text quotes the

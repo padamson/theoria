@@ -313,6 +313,8 @@ enum FieldKind {
 struct Options {
     color: Option<Span>,
     skip: Option<Span>,
+    /// Where an `Option` of the struct starts its fields from `None`.
+    seed: Option<Expr>,
 }
 
 fn options(attrs: &[Attribute], on_a_field: bool) -> syn::Result<Options> {
@@ -328,11 +330,21 @@ fn options(attrs: &[Attribute], on_a_field: bool) -> syn::Result<Options> {
             let slot = match key.as_str() {
                 "color" => &mut found.color,
                 "skip" if on_a_field => &mut found.skip,
+                "seed" if !on_a_field => {
+                    if !meta.input.peek(Token![=]) {
+                        return Err(meta.error("`seed` is written `seed = <value of the struct>`"));
+                    }
+                    let seed: Expr = meta.value()?.parse()?;
+                    if found.seed.replace(seed).is_some() {
+                        return Err(meta.error("`seed` is given twice"));
+                    }
+                    return Ok(());
+                }
                 _ => {
                     let expected = if on_a_field {
                         "`color` or `skip`"
                     } else {
-                        "`color`"
+                        "`color` or `seed`"
                     };
                     return Err(meta.error(format!(
                         "`{}` is not a story_arg option here; expected {expected}",
@@ -447,6 +459,17 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let ident = &input.ident;
     let fields = named_fields(input)?;
     let kinds = field_kinds(input, fields)?;
+    let seeded = options(&input.attrs, false)?.seed.map(|seed| {
+        let seed = quote_spanned!(seed.span()=> #seed);
+        quote! {
+            #[automatically_derived]
+            impl theoria::__private::Seeded for #ident {
+                fn seed() -> Self {
+                    #seed
+                }
+            }
+        }
+    });
 
     let mut lets = Vec::new();
     let mut args = Vec::new();
@@ -490,6 +513,8 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
         #[automatically_derived]
         impl theoria::__private::Struct for #ident {}
+
+        #seeded
 
         #[automatically_derived]
         impl theoria::StoryArg for #ident {
@@ -725,6 +750,55 @@ mod tests {
             }
         ));
         assert!(err.contains("twice"), "got: {err}");
+    }
+
+    #[test]
+    fn seed_on_a_field_is_refused() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(seed = "#000")]
+                ink: &'static str,
+            }
+        ));
+        assert!(
+            err.contains("`seed` is not a story_arg option here"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn a_seed_on_the_struct_is_accepted() {
+        let input: DeriveInput = syn::parse2(quote!(
+            #[story_arg(seed = DAY)]
+            struct Theme {
+                ink: &'static str,
+            }
+        ))
+        .expect("a parsable item");
+        let out = story_arg_impl(&input);
+        assert!(out.is_ok(), "got: {:?}", out.err().map(|e| e.to_string()));
+    }
+
+    #[test]
+    fn a_seed_given_twice_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(seed = DAY, seed = NIGHT)]
+            struct Theme {
+                ink: &'static str,
+            }
+        ));
+        assert!(err.contains("`seed` is given twice"), "got: {err}");
+    }
+
+    #[test]
+    fn a_seed_with_no_value_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(seed)]
+            struct Theme {
+                ink: &'static str,
+            }
+        ));
+        assert!(err.contains("`seed` is written `seed = "), "got: {err}");
     }
 
     #[test]

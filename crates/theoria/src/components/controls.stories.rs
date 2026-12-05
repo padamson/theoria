@@ -127,8 +127,10 @@ struct Border {
     width: Bounded,
 }
 
-/// A shadow under the card, as a struct an `Option` holds.
+/// A shadow under the card, as a struct an `Option` holds. Switched on from
+/// none, its fields start at the seed.
 #[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = shadow())]
 struct Shadow {
     /// The shadow's color, any CSS color.
     #[story_arg(color)]
@@ -137,13 +139,10 @@ struct Shadow {
     blur: Bounded,
 }
 
-/// Where the shadow's fields start when it is switched on from none.
-impl Default for Shadow {
-    fn default() -> Self {
-        Self {
-            color: "rgb(0 0 0 / 0.25)",
-            blur: Bounded::new(6.0).min(0.0).max(24.0).step(1.0),
-        }
+fn shadow() -> Shadow {
+    Shadow {
+        color: "rgb(0 0 0 / 0.25)",
+        blur: Bounded::new(6.0).min(0.0).max(24.0).step(1.0),
     }
 }
 
@@ -164,7 +163,7 @@ impl Default for Shadow {
         bold: true,
         radius: Bounded::new(0.5).min(0.0).max(2.0).step(0.125),
         border: Border { color: "#c9bfa8", width: Bounded::new(1.0).min(0.0).max(8.0).step(1.0) },
-        shadow: Some(Shadow::default()),
+        shadow: Some(shadow()),
     },
 )]
 fn knobs_struct(card: Signal<Card>) -> impl IntoView {
