@@ -103,7 +103,8 @@ copy-dirs = ["../../brand/fonts"]   # wordmark.css loads fonts/cabin-latin.woff2
 A story inherits the font and color your site gives the page (on `html` or
 `body`), whether or not your CSS puts those rules in a layer. The sidebar,
 the controls, and the panel keep the gallery's fonts, colors, and borders,
-even under a reset such as Tailwind's preflight.
+even under a reset such as Tailwind's preflight or a `color-scheme: dark` on
+the page.
 
 Then build the CLI in your own workspace, beside your stories, so that
 `Cargo.lock` records it with the theoria they build on and an update moves

@@ -23,7 +23,8 @@ use anyhow::{Context, Result, ensure};
 use axum::Router;
 use playwright_rs::protocol::click::KeyboardModifier;
 use playwright_rs::protocol::{
-    AriaRole, BoundingBox, GetByRoleOptions, Locator, Page, Playwright, SelectOption, Viewport,
+    AriaRole, BoundingBox, ColorScheme, EmulateMediaOptions, GetByRoleOptions, Locator, Page,
+    Playwright, SelectOption, Viewport,
 };
 use playwright_rs::{ClickOptions, DragToOptions, Position, expect, expect_page};
 use serde::Deserialize;
@@ -362,10 +363,10 @@ async fn styles(locator: &Locator, properties: &[&str]) -> Result<Vec<String>> {
         .with_context(|| format!("read {properties:?}"))
 }
 
-// The four tests below open the gallery under the rules
-// `crates/theoria-e2e/site/site.css` puts in `@layer site`: the page's text
-// styles, a color for `nav` and `aside`, and a reset like Tailwind's
-// preflight.
+// The tests below open the gallery under the rules
+// `crates/theoria-e2e/site/site.css` puts in `@layer site`: the page's color
+// scheme and text styles, a color for `nav` and `aside`, and a reset like
+// Tailwind's preflight.
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
@@ -421,6 +422,55 @@ async fn a_site_reset_in_a_layer_leaves_the_controls_their_borders() -> Result<(
                 styles(&reset_button(page), &border).await?,
             ],
             [["1px"], ["1px"]]
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// The fixture site declares `color-scheme: light dark` on `:root`, as pyle
+/// does for its scrollbar, so on a dark system the browser would draw every
+/// control it styles dark.
+async fn emulate_a_dark_system(page: &Page) -> Result<()> {
+    page.emulate_media(Some(
+        EmulateMediaOptions::builder()
+            .color_scheme(ColorScheme::Dark)
+            .build(),
+    ))
+    .await
+    .context("emulate a dark system")
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_sites_dark_color_scheme_leaves_the_panels_text_boxes_light() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        emulate_a_dark_system(page).await?;
+        select(page, "Knobs · demo").await?;
+        assert_eq!(
+            styles(
+                &page.locator(".theoria-panel input[type=text]"),
+                &["background-color", "color"]
+            )
+            .await?,
+            ["rgb(255, 255, 255)", "rgb(0, 0, 0)"]
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// The sidebar holds no text box, so what is read is the scheme its
+/// scrollbar is drawn in.
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_sites_dark_color_scheme_leaves_the_sidebar_light() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        emulate_a_dark_system(page).await?;
+        select(page, "Knobs · demo").await?;
+        assert_eq!(
+            styles(&page.locator(".theoria > .theoria-nav"), &["color-scheme"]).await?,
+            ["light"]
         );
         Ok(())
     })

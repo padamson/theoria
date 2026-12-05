@@ -23,9 +23,12 @@ the theme the playground.
   - [x] the struct needs no `Default`
   - [x] an `Option` of a struct with no seed is a compile error at the
         parameter or field, naming the struct and the fix
-- **T22.1 — the panel keeps its own color scheme**
-  - [ ] a story or site rule that sets `color-scheme` on `:root` leaves the
+- **T22.1 — the panel keeps its own color scheme** ✅
+  - [x] a story or site rule that sets `color-scheme` on `:root` leaves the
         sidebar's and the panel's controls drawn light
+  - the stage keeps the site's scheme, so a story's own controls look as
+    they do on the site; its white card under a dark scheme is the
+    backgrounds work of T7
 - **T22.2 — a CSS length as a slider**
   - [ ] `#[story_arg(length(min, max, step, unit))]` on a `&'static str`
         field draws it as a slider and writes back the number with the unit

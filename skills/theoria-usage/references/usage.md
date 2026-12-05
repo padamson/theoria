@@ -139,7 +139,7 @@
   site. A story inherits the font and color the site gives the page (on
   `html` or `body`), in a layer or not; the sidebar, controls, and panel
   keep the gallery's fonts, colors, and borders, even under a reset such
-  as Tailwind's preflight. A path that is not a file (for `stylesheets`)
+  as Tailwind's preflight or a `color-scheme` on `:root`. A path that is not a file (for `stylesheets`)
   or a folder (for `copy-dirs`), a path with a `"`, and two folders of one
   name fail the run, naming them. `serve` rebuilds
   when one of them changes. Without them a component that takes its font

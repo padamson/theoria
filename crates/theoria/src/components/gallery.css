@@ -8,8 +8,9 @@
   body { margin: 0; }
 }
 /* The sidebar and the panel take none of the text styles a site gives the
-   page. */
-.theoria-nav, .theoria-panel { font: medium/normal -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; letter-spacing: normal; text-transform: none; color: #2c2a25; }
+   page, nor its color scheme, which would draw the controls the browser
+   styles (text boxes, scrollbars) dark on the panel's cream. */
+.theoria-nav, .theoria-panel { color-scheme: light; font: medium/normal -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; letter-spacing: normal; text-transform: none; color: #2c2a25; }
 /* Each column scrolls independently within the viewport — a long story
    list in the nav (or a tall stage/panel) never scrolls the others out
    of view; only that one column's content scrolls. */
