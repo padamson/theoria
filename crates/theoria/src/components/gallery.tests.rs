@@ -98,6 +98,7 @@ fn every_class_the_gallery_draws_has_a_rule() {
     let unstyled: BTreeSet<&str> = dom
         .attrs("[class]", "class")
         .into_iter()
+        .flatten()
         .flat_map(str::split_ascii_whitespace)
         .filter(|class| !has_rule(class) && !HOOKS.contains(class))
         .collect();

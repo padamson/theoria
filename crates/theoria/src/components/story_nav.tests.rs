@@ -44,7 +44,10 @@ fn each_leaf_links_to_its_storys_url() {
     let dom = nav(vec!["Theme/Playground", "Version bar/Playground"], Some(0));
     assert_eq!(
         dom.attrs("a", "href"),
-        ["?story=Theme/Playground", "?story=Version+bar/Playground"],
+        [
+            Some("?story=Theme/Playground"),
+            Some("?story=Version+bar/Playground")
+        ],
         "{dom}"
     );
 }
@@ -207,17 +210,17 @@ fn a_click_with_any_one_modifier_is_not_plain() {
 #[test]
 fn each_level_of_groups_indents_its_links_one_step_further() {
     let dom = nav(vec!["Top", "A/In one", "A/B/In two"], Some(0));
-    let indents: Vec<&str> = dom
+    let indents: Vec<Option<&str>> = dom
         .attrs("a", "style")
         .into_iter()
-        .map(|style| style.trim_end_matches(';'))
+        .map(|style| style.map(|style| style.trim_end_matches(';')))
         .collect();
     assert_eq!(
         indents,
         [
-            "padding-left: 8px",
-            "padding-left: 20px",
-            "padding-left: 32px"
+            Some("padding-left: 8px"),
+            Some("padding-left: 20px"),
+            Some("padding-left: 32px")
         ],
         "{dom}"
     );

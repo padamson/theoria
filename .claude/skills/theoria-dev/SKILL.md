@@ -79,8 +79,9 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   and parses it, and the test queries it by selector (`dom.find(sel)`,
   `dom.texts(sel)`, `el.attr(name)`), with `"{dom}"` as the message.
   Scope a query to the element the claim is about (`dom.find(".theoria-group")
-  .texts("a")`), and read an attribute off every match with `find_all` and
-  `attr`, since `attrs` leaves out a match that lacks it. Build signals
+  .texts("a")`), and read an attribute off every match with `dom.attrs(sel,
+  name)`, which gives one `Option<&str>` per match, in order, `None` where a
+  match lacks it. Build signals
   inside the closure. leptotes renders under `ssr`, which the workspace
   gets through the leptotes dev-dependency; Leptos writes a `style` value
   with a trailing `;`.
