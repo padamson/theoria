@@ -29,7 +29,15 @@ the theme the playground.
   - the stage keeps the site's scheme, so a story's own controls look as
     they do on the site; its white card under a dark scheme is the
     backgrounds work of T7
-- **T22.2 — a CSS length as a slider**
-  - [ ] `#[story_arg(length(min, max, step, unit))]` on a `&'static str`
-        field draws it as a slider and writes back the number with the unit
-  - [ ] a start value that is not a number in that unit draws as a text box
+- **T22.2 — a CSS length as a slider** ✅
+  - [x] `#[story_arg(length(min, max, step, unit))]` on a `&'static str`
+        field draws it as a number in that unit (a slider with both bounds)
+        and writes back the number with the unit
+  - [x] a start value that is not a number in that unit, or that the
+        number's bounds or step cannot hold, draws as a text box, so the
+        story gets the value it was given
+  - [x] the story gets the start text as written until the number is edited
+  - [x] a length with no unit, a bound or step that is not a number, a min
+        above the max, a step not above zero, `length` beside `color` or
+        `skip`, and `length` on a field that is not a `&'static str` are
+        compile errors naming the field or the key

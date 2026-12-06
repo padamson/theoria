@@ -61,7 +61,19 @@
   `&'static str` field reads as a string literal, but a `Bounded` or
   `Color` field reads as theoria's struct, not as the code that builds it. `#[story_arg(color)]` on a `&'static str` field
   makes it a color, and on the struct makes every field written
-  `&'static str` one (a type alias for it is not seen there). `#[story_arg(skip)]` keeps a field at its default with no control.
+  `&'static str` one (a type alias for it is not seen there).
+  `#[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]` on
+  a `&'static str` field draws it as a `Bounded` number in that unit (a
+  slider when it has both bounds) and gives the story the number with the
+  unit after it, `"0.5rem"`; only `unit` is required. The story gets the
+  start text as written (`"1.0rem"` stays so) until the number is edited.
+  A start value in another unit (`"4px"`, `"0"`), or at a number the
+  control cannot hold (outside the bounds or off the step), leaves the
+  field a text box, so the story still gets the value it was given. A bound or step that is not a number literal,
+  a min above the max, or a step not above zero does not compile, and
+  neither does `length` beside `color` or `skip` on the same field, or on
+  a field that is not a `&'static str`; in a struct with `color` on it, a
+  `length` field is a length. `#[story_arg(skip)]` keeps a field at its default with no control.
   A field whose type also derives `StoryArg` (a `Palette` inside a
   `Theme`) is a group of its own fields under the field's name, with the
   field's doc comment, and takes its options from its own struct: the

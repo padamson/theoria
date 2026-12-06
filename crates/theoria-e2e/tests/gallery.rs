@@ -1583,6 +1583,25 @@ async fn a_field_typed_into_inside_a_nested_group_reaches_the_story() -> Result<
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn moving_a_length_fields_slider_gives_the_story_the_length_in_its_unit() -> Result<()> {
+    with_gallery(async |page: &Page| {
+        select(page, "Knobs · struct").await?;
+        by_role(&card(page), AriaRole::Slider, "radius")
+            .fill("1.5", None)
+            .await
+            .context("move the card's radius slider to 1.5")?;
+        expect(page.locator(".theoria-stage .k-card"))
+            .to_have_attribute_regex("style", r"border-radius:\s*1\.5rem;")
+            .await
+            .context("1.5rem reaches the card's corners")?;
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn a_fields_description_sits_as_far_from_its_control_as_from_its_name() -> Result<()> {
     with_gallery(async |page: &Page| {
         select(page, "Knobs · struct").await?;

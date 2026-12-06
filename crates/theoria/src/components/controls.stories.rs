@@ -109,8 +109,9 @@ struct Card {
     paper: &'static str,
     /// Bold heading.
     bold: bool,
-    /// Corner radius, in `rem`.
-    radius: Bounded,
+    /// Corner radius, any CSS length, with a slider while it is in `rem`.
+    #[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]
+    radius: &'static str,
     /// The line around the card.
     border: Border,
     /// The card's shadow, or none.
@@ -149,7 +150,8 @@ fn shadow() -> Shadow {
 /// A **struct** arg: `Card` derives `StoryArg`, so each of its fields gets
 /// the control its type picks, under the arg's name, with the field's doc
 /// comment beside it. A `&'static str` field is a text box, or a color with
-/// `#[story_arg(color)]`. A field whose type derives `StoryArg` too, such as
+/// `#[story_arg(color)]`, or a number in a unit with `#[story_arg(length(..))]`,
+/// as `radius` is. A field whose type derives `StoryArg` too, such as
 /// `border`, is a group of its own fields under its name. An `Option` of one,
 /// such as `shadow`, has a switch: off is `None`, and on again brings back the
 /// fields as they were left. Under the fields is the card as `{:#?}` writes
@@ -161,7 +163,7 @@ fn shadow() -> Shadow {
         ink: "#243832",
         paper: "#f6f1e7",
         bold: true,
-        radius: Bounded::new(0.5).min(0.0).max(2.0).step(0.125),
+        radius: "0.5rem",
         border: Border { color: "#c9bfa8", width: Bounded::new(1.0).min(0.0).max(8.0).step(1.0) },
         shadow: Some(shadow()),
     },
@@ -172,7 +174,7 @@ fn knobs_struct(card: Signal<Card>) -> impl IntoView {
             class="k-card"
             style="width: 10rem; padding: 0.75rem"
             style:background=move || card.get().paper
-            style:border-radius=move || format!("{}rem", card.get().radius.value())
+            style:border-radius=move || card.get().radius
             style:border=move || {
                 let border = card.get().border;
                 format!("{}px solid {}", border.width.value(), border.color)

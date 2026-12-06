@@ -57,7 +57,7 @@ Backlog priority tiers (and Rust/Leptos difficulty + rationale) come from the
 | T18 | **Struct playgrounds**: `#[derive(StoryArg)]`, a control per field, groups, reset, the value as code | ✅ done ([T18](T18-struct-playgrounds.md)) |
 | T19 | **Resizable columns**: drag the divider between the stage and a side column | ✅ done ([T19](T19-resizable-columns.md)) |
 | T21 | **A site's stylesheets and assets**: `stylesheets` and `copy-dirs` in `theoria.toml` | ✅ done ([T21](T21-site-stylesheets.md)) |
-| T22 | **What pyle's theme playground found**: an `Option` group's seed, the panel's own color scheme, a CSS length as a slider | T22.0–T22.1 done ([T22](T22-playground-findings.md)) |
+| T22 | **What pyle's theme playground found**: an `Option` group's seed, the panel's own color scheme, a CSS length as a slider | ✅ done ([T22](T22-playground-findings.md)) |
 
 **Backlog** (pull when an slp slice needs it)
 

@@ -305,6 +305,93 @@ enum FieldKind {
     Color,
     /// No control: the start value, kept.
     Skip,
+    /// A `&'static str` drawn as a number in a unit.
+    Length(Length),
+}
+
+/// A field's `#[story_arg(length(...))]`.
+#[derive(Debug, PartialEq)]
+struct Length {
+    min: Option<f64>,
+    max: Option<f64>,
+    step: Option<f64>,
+    unit: String,
+}
+
+/// `length(min = .., max = .., step = .., unit = "..")`, checked as far as
+/// its literals allow, so a slider that could never be built does not
+/// compile.
+fn length(meta: &syn::meta::ParseNestedMeta, field: &str) -> syn::Result<Length> {
+    let (mut min, mut max, mut step, mut unit) = (None, None, None, None);
+    meta.parse_nested_meta(|inner| {
+        let key = key(&inner.path);
+        let slot = match key.as_str() {
+            "min" => &mut min,
+            "max" => &mut max,
+            "step" => &mut step,
+            "unit" => {
+                let text: syn::LitStr = inner.value()?.parse()?;
+                if unit.replace(text.value()).is_some() {
+                    return Err(inner.error("`unit` is given twice"));
+                }
+                return Ok(());
+            }
+            _ => {
+                return Err(inner.error(format!(
+                    "`{}` is not a length option; expected `min`, `max`, `step`, or `unit`",
+                    inner.path.to_token_stream(),
+                )));
+            }
+        };
+        let value: Expr = inner.value()?.parse()?;
+        let number = number(&value)
+            .filter(|number| number.is_finite())
+            .ok_or_else(|| syn::Error::new_spanned(&value, format!("`{key}` is a number")))?;
+        if slot.replace(number).is_some() {
+            return Err(inner.error(format!("`{key}` is given twice")));
+        }
+        Ok(())
+    })?;
+    let unit = unit.filter(|unit| !unit.is_empty()).ok_or_else(|| {
+        meta.error(format!(
+            "`{field}` needs a `unit`, such as `unit = \"rem\"`"
+        ))
+    })?;
+    if let (Some(min), Some(max)) = (min, max)
+        && min > max
+    {
+        return Err(meta.error(format!("`{field}`'s min {min} is above its max {max}")));
+    }
+    if let Some(step) = step
+        && step <= 0.0
+    {
+        return Err(meta.error(format!("`{field}`'s step {step} is not above zero")));
+    }
+    Ok(Length {
+        min,
+        max,
+        step,
+        unit,
+    })
+}
+
+/// A number literal, negated or not.
+fn number(expr: &Expr) -> Option<f64> {
+    match expr {
+        Expr::Lit(syn::ExprLit {
+            lit: Lit::Float(lit),
+            ..
+        }) => lit.base10_parse().ok(),
+        Expr::Lit(syn::ExprLit {
+            lit: Lit::Int(lit), ..
+        }) => lit.base10_parse().ok(),
+        Expr::Unary(syn::ExprUnary {
+            op: syn::UnOp::Neg(_),
+            expr,
+            ..
+        }) => number(expr).map(|n| -n),
+        _ => None,
+    }
 }
 
 /// The `#[story_arg(...)]` options on one item, each with where it was
@@ -315,21 +402,35 @@ struct Options {
     skip: Option<Span>,
     /// Where an `Option` of the struct starts its fields from `None`.
     seed: Option<Expr>,
+    length: Option<(Span, Length)>,
 }
 
-fn options(attrs: &[Attribute], on_a_field: bool) -> syn::Result<Options> {
+/// An option's name, empty for a path that is not one identifier.
+fn key(path: &syn::Path) -> String {
+    path.get_ident()
+        .map(ToString::to_string)
+        .unwrap_or_default()
+}
+
+/// The options in `attrs`, of the field called `field`, or of the struct
+/// for `None`.
+fn options(attrs: &[Attribute], field: Option<&str>) -> syn::Result<Options> {
+    let on_a_field = field.is_some();
     let mut found = Options::default();
     for attr in attrs.iter().filter(|a| a.path().is_ident("story_arg")) {
         attr.parse_nested_meta(|meta| {
             let span = meta.path.span();
-            let key = meta
-                .path
-                .get_ident()
-                .map(ToString::to_string)
-                .unwrap_or_default();
+            let key = key(&meta.path);
             let slot = match key.as_str() {
                 "color" => &mut found.color,
                 "skip" if on_a_field => &mut found.skip,
+                "length" if let Some(field) = field => {
+                    let found_length = length(&meta, field)?;
+                    if found.length.replace((span, found_length)).is_some() {
+                        return Err(meta.error("`length` is given twice"));
+                    }
+                    return Ok(());
+                }
                 "seed" if !on_a_field => {
                     if !meta.input.peek(Token![=]) {
                         return Err(meta.error("`seed` is written `seed = <value of the struct>`"));
@@ -342,7 +443,7 @@ fn options(attrs: &[Attribute], on_a_field: bool) -> syn::Result<Options> {
                 }
                 _ => {
                     let expected = if on_a_field {
-                        "`color` or `skip`"
+                        "`color`, `skip`, or `length`"
                     } else {
                         "`color` or `seed`"
                     };
@@ -410,12 +511,22 @@ fn field_kinds(
     fields: &Punctuated<syn::Field, Token![,]>,
 ) -> syn::Result<Vec<FieldKind>> {
     let ident = &input.ident;
-    let every_str_a_color = options(&input.attrs, false)?.color;
+    let every_str_a_color = options(&input.attrs, None)?.color;
     let mut kinds = Vec::new();
     let mut colors_a_str = false;
     for field in fields {
-        let found = options(&field.attrs, true)?;
         let name = field.ident.as_ref().map_or_else(String::new, arg_name);
+        let found = options(&field.attrs, Some(&name))?;
+        if let Some((span, found_length)) = found.length {
+            if found.color.is_some() || found.skip.is_some() {
+                return Err(syn::Error::new(
+                    span,
+                    format!("`{name}` is a length, so it cannot also be a color or skipped"),
+                ));
+            }
+            kinds.push(FieldKind::Length(found_length));
+            continue;
+        }
         kinds.push(match (found.color, found.skip) {
             (Some(_), Some(skip)) => {
                 return Err(syn::Error::new(
@@ -459,7 +570,7 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let ident = &input.ident;
     let fields = named_fields(input)?;
     let kinds = field_kinds(input, fields)?;
-    let seeded = options(&input.attrs, false)?.seed.map(|seed| {
+    let seeded = options(&input.attrs, None)?.seed.map(|seed| {
         let seed = quote_spanned!(seed.span()=> #seed);
         quote! {
             #[automatically_derived]
@@ -492,6 +603,25 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             FieldKind::Color => quote_spanned!(ty.span()=>
                 <#ty as theoria::__private::ColorField>::color_field(#name, #label, #start)
             ),
+            FieldKind::Length(Length {
+                min,
+                max,
+                step,
+                unit,
+            }) => {
+                let min = min.map(|min| quote!(.min(#min)));
+                let max = max.map(|max| quote!(.max(#max)));
+                let step = step.map(|step| quote!(.step(#step)));
+                quote_spanned!(ty.span()=>
+                    <#ty as theoria::__private::LengthField>::length_field(
+                        #name,
+                        #label,
+                        #start,
+                        theoria::Bounded::new(0.0) #min #max #step,
+                        #unit,
+                    )
+                )
+            }
         };
         let (read, arg) = (
             format_ident!("__read_{}", index),
@@ -885,6 +1015,251 @@ mod tests {
             }
         ));
         assert_eq!(kinds, [FieldKind::Typed, FieldKind::Typed]);
+    }
+
+    #[test]
+    fn a_length_field_takes_its_bounds_step_and_unit() {
+        let kinds = kinds(quote!(
+            struct Theme {
+                #[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert_eq!(
+            kinds,
+            [FieldKind::Length(Length {
+                min: Some(0.0),
+                max: Some(2.0),
+                step: Some(0.125),
+                unit: "rem".to_string(),
+            })]
+        );
+    }
+
+    #[test]
+    fn a_length_needs_only_its_unit() {
+        let kinds = kinds(quote!(
+            struct Theme {
+                #[story_arg(length(unit = "px"))]
+                gap: &'static str,
+            }
+        ));
+        assert_eq!(
+            kinds,
+            [FieldKind::Length(Length {
+                min: None,
+                max: None,
+                step: None,
+                unit: "px".to_string(),
+            })]
+        );
+    }
+
+    #[test]
+    fn a_length_whose_min_is_its_max_is_a_length() {
+        let kinds = kinds(quote!(
+            struct Theme {
+                #[story_arg(length(min = 1, max = 1, unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert_eq!(
+            kinds,
+            [FieldKind::Length(Length {
+                min: Some(1.0),
+                max: Some(1.0),
+                step: None,
+                unit: "rem".to_string(),
+            })]
+        );
+    }
+
+    #[test]
+    fn a_length_takes_a_negative_bound() {
+        let kinds = kinds(quote!(
+            struct Theme {
+                #[story_arg(length(min = -1.5, unit = "em"))]
+                indent: &'static str,
+            }
+        ));
+        assert_eq!(
+            kinds,
+            [FieldKind::Length(Length {
+                min: Some(-1.5),
+                max: None,
+                step: None,
+                unit: "em".to_string(),
+            })]
+        );
+    }
+
+    #[test]
+    fn a_length_in_a_color_struct_is_a_length() {
+        let kinds = kinds(quote!(
+            #[story_arg(color)]
+            struct Theme {
+                ink: &'static str,
+                #[story_arg(length(unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(
+            matches!(&kinds[..], [FieldKind::Color, FieldKind::Length(_)]),
+            "got: {kinds:?}"
+        );
+    }
+
+    #[test]
+    fn length_on_the_struct_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(length(unit = "rem"))]
+            struct Theme {
+                radius: &'static str,
+            }
+        ));
+        assert!(
+            err.contains("`length` is not a story_arg option here"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn a_length_with_no_unit_is_refused_by_the_fields_name() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(min = 0, max = 2))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`radius` needs a `unit`"), "got: {err}");
+    }
+
+    #[test]
+    fn a_length_whose_min_is_above_its_max_is_refused_by_the_fields_name() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(min = 2, max = 1, unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(
+            err.contains("`radius`'s min 2 is above its max 1"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn a_length_whose_step_is_not_above_zero_is_refused_by_the_fields_name() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(step = 0, unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(
+            err.contains("`radius`'s step 0 is not above zero"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn a_length_bound_that_is_not_a_number_is_refused() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(min = LOW, unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`min` is a number"), "got: {err}");
+    }
+
+    #[test]
+    fn an_unknown_length_key_is_refused_by_name() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(units = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`units`"), "got: {err}");
+    }
+
+    #[test]
+    fn a_length_bound_too_large_for_a_number_is_refused() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(max = 1e400, unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`max` is a number"), "got: {err}");
+    }
+
+    #[test]
+    fn a_length_with_an_empty_unit_is_refused_by_the_fields_name() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(unit = ""))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`radius` needs a `unit`"), "got: {err}");
+    }
+
+    #[test]
+    fn a_length_given_twice_is_refused() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(unit = "rem"), length(unit = "px"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`length` is given twice"), "got: {err}");
+    }
+
+    #[test]
+    fn a_length_unit_given_twice_is_refused() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(unit = "rem", unit = "px"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`unit` is given twice"), "got: {err}");
+    }
+
+    #[test]
+    fn a_length_bound_given_twice_is_refused_by_its_key() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(length(min = 0, min = 1, unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`min` is given twice"), "got: {err}");
+    }
+
+    #[test]
+    fn a_length_that_is_also_a_color_is_refused_by_the_fields_name() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(color, length(unit = "rem"))]
+                radius: &'static str,
+            }
+        ));
+        assert!(err.contains("`radius` is a length"), "got: {err}");
+    }
+
+    #[test]
+    fn a_skipped_length_is_refused_by_the_fields_name() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(skip, length(unit = "rem"))]
+                radius: &'static str,
+                ink: &'static str,
+            }
+        ));
+        assert!(err.contains("`radius` is a length"), "got: {err}");
     }
 
     #[test]

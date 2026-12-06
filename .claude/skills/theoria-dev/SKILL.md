@@ -36,8 +36,14 @@ gates, and `skills/theoria-usage/` is what a consumer reads.
   is a rustc trait error at the parameter. `#[derive(StoryArg)]`, beside `#[story]`,
   implements `Plain` for a struct as an `Arg::group` of one arg per
   field, each through `__private::Field` (every `Plain`, so a field whose type
-  derives `StoryArg` is a nested group, and `&'static str`)
-  or `ColorField`. The derive also implements the marker `__private::Struct`,
+  derives `StoryArg` is a nested group, and `&'static str`),
+  `ColorField`, or `LengthField`, which takes the unit and a `Bounded`
+  the derive builds from the field's `length(..)` (its literals checked
+  in the macro, so a slider that could not be built does not compile)
+  and, when the start value parses in that unit to a number the
+  `Bounded` holds unchanged, keeps a `Bounded` signal and gives the
+  story the start text while the number is at its start and an interned
+  `"{n}{unit}"` after, else falls back to `Field`'s text box. The derive also implements the marker `__private::Struct`,
   and `__private::Seeded` when the struct has `#[story_arg(seed = ...)]`,
   so `Option<T>` of a derived, seeded `T` is `Plain`: the struct's group
   made `Arg::switched`, whose `Arg::switch` the panel draws as a checkbox

@@ -649,7 +649,7 @@ pub mod __private {
     pub use leptos::prelude::Signal;
     use leptos::prelude::*;
 
-    use super::{Arg, ArgControl, Color};
+    use super::{Arg, ArgControl, Bounded, Color};
 
     pub trait Sealed {}
 
@@ -718,6 +718,54 @@ pub mod __private {
         fn color_field(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
             let color = RwSignal::new(Color::from(start));
             (interned(color, Color::as_str), Arg::new(name, ty, color))
+        }
+    }
+
+    /// A field `#[story_arg(length(..))]` draws as a number in a unit.
+    #[diagnostic::on_unimplemented(
+        message = "`#[story_arg(length(..))]` is for a `&'static str` field, not `{Self}`",
+        label = "not a `&'static str`",
+        note = "a `Bounded` field is drawn as a number without the option"
+    )]
+    pub trait LengthField: Sized + Send + Sync + 'static {
+        /// `bounds` is the number's bounds and step, at any value.
+        fn length_field(
+            name: &'static str,
+            ty: &'static str,
+            start: Self,
+            bounds: Bounded,
+            unit: &'static str,
+        ) -> (Signal<Self>, Arg);
+    }
+
+    impl LengthField for &'static str {
+        fn length_field(
+            name: &'static str,
+            ty: &'static str,
+            start: Self,
+            bounds: Bounded,
+            unit: &'static str,
+        ) -> (Signal<Self>, Arg) {
+            let Some(first) = start
+                .strip_suffix(unit)
+                .and_then(|number| number.parse::<f64>().ok())
+                .filter(|number| number.is_finite())
+                .map(|number| (number, bounds.with_value(number)))
+                .filter(|(number, first)| first.value().total_cmp(number).is_eq())
+                .map(|(_, first)| first)
+            else {
+                return <&'static str as Field>::field(name, ty, start);
+            };
+            let number = RwSignal::new(first);
+            let text = Memo::new(move |_| {
+                let now = number.get();
+                if now == first {
+                    start
+                } else {
+                    intern(&format!("{}{unit}", now.value()))
+                }
+            });
+            (text.into(), Arg::new(name, ty, number))
         }
     }
 
@@ -810,7 +858,14 @@ pub mod __private {
 /// `&'static str` a text box. Each field's doc comment is shown with its
 /// control, and the arg's value is shown under them as `{:#?}` writes it,
 /// with a button that copies it. `#[story_arg(color)]` makes a `&'static str` field a color, and
-/// on the struct makes every field written `&'static str` one. An edited
+/// on the struct makes every field written `&'static str` one.
+/// `#[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]`
+/// makes a `&'static str` field a number in that unit, a slider when it has
+/// both bounds, and gives the story the number with the unit after it
+/// (`"0.5rem"`); every key but `unit` is optional. The story gets its start
+/// text as written until the number is edited. A field that starts in
+/// another unit (`"4px"`), or at a number the slider cannot hold (outside
+/// the bounds or off the step), is a text box. An edited
 /// `&'static str` is leaked once per distinct text. A field whose type
 /// derives `StoryArg` too is a group of its own fields, under the field's
 /// name. An `Option` of such a struct, as a field or a parameter, is the
@@ -897,11 +952,18 @@ pub mod __private {
 ///     #[story_arg(color)]
 ///     paper: &'static str,
 ///     font: &'static str,
+///     #[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]
+///     radius: &'static str,
 ///     #[story_arg(skip)]
 ///     version: u32,
 /// }
 ///
-/// const THEME: Theme = Theme { paper: "#f6f1e7", font: "Georgia, serif", version: 2 };
+/// const THEME: Theme = Theme {
+///     paper: "#f6f1e7",
+///     font: "Georgia, serif",
+///     radius: "0.25rem",
+///     version: 2,
+/// };
 ///
 /// #[story(theme = THEME)]
 /// fn page(theme: Signal<Theme>) -> impl IntoView {
@@ -919,6 +981,19 @@ pub mod __private {
 /// struct Theme {
 ///     paper: &'static str,
 ///     version: u32,
+/// }
+/// ```
+///
+/// and so is `#[story_arg(length(..))]` on a field that is not a
+/// `&'static str`:
+///
+/// ```compile_fail,E0277
+/// use theoria::StoryArg;
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// struct Theme {
+///     #[story_arg(length(min = 0, max = 2, unit = "rem"))]
+///     radius: f64,
 /// }
 /// ```
 ///
@@ -2292,6 +2367,154 @@ mod derive_tests {
             panic!("`{name}` did not get the text control");
         };
         text
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Corner {
+        #[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]
+        radius: &'static str,
+    }
+
+    fn corner_view(corner: Signal<Corner>) -> impl IntoView {
+        view! { <p data-radius=move || corner.get().radius>"Patio"</p> }
+    }
+
+    #[story(corner = Corner { radius: "0.25rem" })]
+    fn corner(corner: Signal<Corner>) -> impl IntoView {
+        corner_view(corner)
+    }
+
+    #[story(corner = Corner { radius: "4px" })]
+    fn corner_in_px(corner: Signal<Corner>) -> impl IntoView {
+        corner_view(corner)
+    }
+
+    #[story(corner = Corner { radius: "3rem" })]
+    fn corner_above_its_max(corner: Signal<Corner>) -> impl IntoView {
+        corner_view(corner)
+    }
+
+    #[story(corner = Corner { radius: "0.3rem" })]
+    fn corner_between_steps(corner: Signal<Corner>) -> impl IntoView {
+        corner_view(corner)
+    }
+
+    #[story(corner = Corner { radius: "1.0rem" })]
+    fn corner_with_a_trailing_zero(corner: Signal<Corner>) -> impl IntoView {
+        corner_view(corner)
+    }
+
+    #[story(corner = Corner { radius: "NaNrem" })]
+    fn corner_not_a_number(corner: Signal<Corner>) -> impl IntoView {
+        corner_view(corner)
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Indent {
+        #[story_arg(length(unit = "px"))]
+        width: &'static str,
+    }
+
+    #[story(indent = Indent { width: "4px" })]
+    fn indent(indent: Signal<Indent>) -> impl IntoView {
+        view! { <p data-width=move || indent.get().width>"Patio"</p> }
+    }
+
+    fn radius_control(story: &Story) -> ArgControl {
+        field_of(group_of(story, "corner"), "radius").control()
+    }
+
+    fn radius(story: &Story) -> RwSignal<Bounded> {
+        let ArgControl::Bounded(radius) = radius_control(story) else {
+            panic!("`radius` did not get the number control");
+        };
+        radius
+    }
+
+    #[test]
+    fn a_length_field_is_its_number_within_its_bounds_and_step() {
+        Owner::new().with(|| {
+            assert_eq!(
+                radius(&corner()).get_untracked(),
+                Bounded::new(0.25).min(0.0).max(2.0).step(0.125)
+            );
+        });
+    }
+
+    #[test]
+    fn an_edit_to_a_length_field_gives_the_story_the_number_in_its_unit() {
+        let dom = leptotes::dom(|| {
+            let story = corner();
+            radius(&story).update(|radius| {
+                radius.set(0.5);
+            });
+            story.view()
+        });
+        assert_eq!(dom.find("p").attr("data-radius"), Some("0.5rem"), "{dom}");
+    }
+
+    #[test]
+    fn a_length_field_that_starts_in_another_unit_is_a_text_box() {
+        Owner::new().with(|| {
+            assert!(matches!(
+                radius_control(&corner_in_px()),
+                ArgControl::Text(_)
+            ));
+        });
+    }
+
+    #[test]
+    fn a_length_field_that_starts_above_its_max_is_a_text_box() {
+        Owner::new().with(|| {
+            assert!(matches!(
+                radius_control(&corner_above_its_max()),
+                ArgControl::Text(_)
+            ));
+        });
+    }
+
+    #[test]
+    fn a_length_field_that_starts_between_steps_is_a_text_box() {
+        Owner::new().with(|| {
+            assert!(matches!(
+                radius_control(&corner_between_steps()),
+                ArgControl::Text(_)
+            ));
+        });
+    }
+
+    #[test]
+    fn a_length_field_that_starts_at_a_number_that_is_not_finite_is_a_text_box() {
+        Owner::new().with(|| {
+            assert!(matches!(
+                radius_control(&corner_not_a_number()),
+                ArgControl::Text(_)
+            ));
+        });
+    }
+
+    #[test]
+    fn a_length_field_with_no_bounds_is_its_number_unbounded() {
+        Owner::new().with(|| {
+            let ArgControl::Bounded(width) =
+                field_of(group_of(&indent(), "indent"), "width").control()
+            else {
+                panic!("`width` did not get the number control");
+            };
+            assert_eq!(width.get_untracked(), Bounded::new(4.0));
+        });
+    }
+
+    #[test]
+    fn a_length_field_gives_the_story_its_start_text_as_written() {
+        let dom = leptotes::dom(|| corner_with_a_trailing_zero().view());
+        assert_eq!(dom.find("p").attr("data-radius"), Some("1.0rem"), "{dom}");
+    }
+
+    #[test]
+    fn a_length_field_that_starts_in_another_unit_gives_the_story_its_text() {
+        let dom = leptotes::dom(|| corner_in_px().view());
+        assert_eq!(dom.find("p").attr("data-radius"), Some("4px"), "{dom}");
     }
 
     #[test]
