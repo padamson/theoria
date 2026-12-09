@@ -131,6 +131,10 @@
   });
   ```
 
+  To move a `Bounded` arg as an edit in its control does, clamped to its
+  bounds and snapped to its step, write
+  `radius.update(|r| *r = r.with_value(0.5))`.
+  `radius.set(Bounded::new(0.5))` drops the bounds and step instead.
   `story.arg(name)` is `None` for a name the story has no arg for. The
   body needs no split into a function of its own for the test to reach
   it. The test compiles only where the story does: put the stories module

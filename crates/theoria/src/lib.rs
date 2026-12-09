@@ -374,7 +374,21 @@ impl Bounded {
         changed
     }
 
-    fn with_value(self, value: f64) -> Self {
+    /// The same bounds and step at `value`, clamped and snapped as an edit
+    /// in the control is.
+    ///
+    /// ```
+    /// use theoria::Bounded;
+    ///
+    /// let radius = Bounded::new(1.0).min(0.0).max(2.0).step(0.125);
+    /// assert_eq!(
+    ///     radius.with_value(0.3),
+    ///     Bounded::new(0.25).min(0.0).max(2.0).step(0.125),
+    /// );
+    /// assert_eq!(radius.with_value(5.0).value(), 2.0);
+    /// ```
+    #[must_use]
+    pub fn with_value(self, value: f64) -> Self {
         Self {
             value: self.snap(self.clamp(value)),
             ..self
