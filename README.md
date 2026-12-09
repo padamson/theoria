@@ -201,12 +201,14 @@ See [CLAUDE.md](CLAUDE.md) for development commands.
 - [Rust toolchain](https://rustup.rs/) (MSRV: 1.95)
 - [prek](https://github.com/j178/prek) for pre-commit hooks: `cargo install prek && prek install --overwrite`
 - For the gallery and its browser tests: `rustup target add wasm32-unknown-unknown`, `cargo install trunk`, and `cargo run --manifest-path crates/theoria-e2e/Cargo.toml --example install-browsers` for Chromium
+- For the browser lane (`scripts/browser-tests.sh`): Chrome and Firefox; the script fetches the drivers
 
 ### Build and test
 
 ```bash
 cargo build
 cargo nextest run
+scripts/browser-tests.sh
 cargo run -p theoria-cli -- build --config theoria-e2e.toml
 cargo nextest run --manifest-path crates/theoria-e2e/Cargo.toml --config-file .config/nextest.toml --run-ignored all
 ```

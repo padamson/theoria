@@ -102,6 +102,8 @@ classic omission) means a bump merges with that job red.
 - `Lint` — fmt, clippy, doctest, cargo doc (ubuntu-only)
 - `Test on ubuntu-latest`, `Test on macos-latest`, `Test on windows-latest`
 - `E2E` — theoria-e2e drives a built gallery in Chromium
+- `Browser tests (chrome)`, `Browser tests (firefox)`, `Browser tests (safari)`
+  — leptotes's browser lane, `Controls` in each engine
 - `supply-chain / License & Dependency Check`, `supply-chain / Supply Chain Review`
 - `mutation / Mutation Testing (diff)`, `Skill version guard`
 

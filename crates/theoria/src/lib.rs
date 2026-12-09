@@ -1421,7 +1421,7 @@ impl Extend<Story> for Stories {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod story_tests {
     use super::*;
 
@@ -1446,7 +1446,7 @@ mod story_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod story_macro_tests {
     use super::*;
 
@@ -1896,7 +1896,7 @@ mod story_macro_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod arg_tests {
     use super::*;
 
@@ -2091,7 +2091,7 @@ mod arg_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod bounded_tests {
     use super::{Bounded, decimals, round_to};
 
@@ -2239,7 +2239,7 @@ mod bounded_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod color_tests {
     use super::Color;
 
@@ -2252,7 +2252,7 @@ mod color_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod choice_tests {
     use super::Choice;
 
@@ -2292,7 +2292,7 @@ mod choice_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod derive_tests {
     use super::*;
 
@@ -3175,7 +3175,7 @@ mod derive_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod intern_tests {
     use super::__private::intern;
 

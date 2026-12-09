@@ -75,6 +75,7 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -90,6 +91,11 @@ jobs:
 
       - name: Run clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
+
+      # The browser lane compiles only for wasm32, so the step above never
+      # sees it.
+      - name: Run clippy for wasm32
+        run: cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets -- -D warnings
 
       # theoria-e2e is outside the workspace, so the step above skips it.
       - name: Run clippy (theoria-e2e)
@@ -150,6 +156,49 @@ jobs:
       # pass is reported FLAKY instead of hiding, and a longer slow-timeout.
       - name: Run tests
         run: cargo nextest run --workspace --profile ci
+
+  browser:
+    name: Browser tests (${{ matrix.browser }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    # The Ubuntu image ships Chrome with a matching chromedriver
+    # ($CHROMEWEBDRIVER), and Firefox; the macOS image ships Safari and its
+    # safaridriver. scripts/browser-tests.sh fetches the rest: the
+    # wasm-bindgen runner Cargo.lock records, so a Dependabot bump moves it
+    # too, and the geckodriver it pins. Safari is here because activation and
+    # focus are where the engines differ.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chrome
+            os: ubuntu-latest
+          - browser: firefox
+            os: ubuntu-latest
+          - browser: safari
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: browser
+
+      # safaridriver refuses a session until remote automation is allowed,
+      # which takes an admin, once per machine.
+      - name: Allow Safari to be driven
+        if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+
+      - name: Run browser tests
+        run: scripts/browser-tests.sh --browser ${{ matrix.browser }}
 
   e2e:
     name: E2E

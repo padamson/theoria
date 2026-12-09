@@ -1,0 +1,461 @@
+//! leptotes browser-lane tests for `Controls`: what each control does with
+//! a click, typed text, a chosen option, or a blur.
+
+use leptos::prelude::*;
+use leptotes::browser::{Page, mount};
+use wasm_bindgen_test::wasm_bindgen_test;
+
+use super::Controls;
+use crate::{Arg, Bounded, Choice, Color, StoryArg, story};
+
+/// The page `view_fn` draws, once its first render has landed. tachys
+/// writes a `prop:value` in a microtask after the mount, which would
+/// overwrite text a test typed before it runs.
+async fn settled<V: IntoView + 'static>(view_fn: impl FnOnce() -> V + 'static) -> Page {
+    let page = mount(view_fn);
+    leptos::task::tick().await;
+    page
+}
+
+/// A panel of one arg over `signal`.
+async fn one<V: crate::__private::Leaf>(name: &'static str, signal: RwSignal<V>) -> Page {
+    settled(move || view! { <Controls args=vec![Arg::new(name, "T", signal)] /> }).await
+}
+
+fn radius() -> RwSignal<Bounded> {
+    RwSignal::new(Bounded::new(0.25).min(0.0).max(1.0).step(0.0625))
+}
+
+#[wasm_bindgen_test]
+async fn checking_a_box_reaches_the_arg() {
+    let on = RwSignal::new(false);
+    let page = one("on", on).await;
+
+    page.find("input[type=checkbox]").check().await;
+
+    assert!(on.get_untracked(), "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn text_typed_reaches_the_arg() {
+    let label = RwSignal::new("hi".to_string());
+    let page = one("label", label).await;
+
+    page.find("input[type=text]").type_text("bye").await;
+
+    assert_eq!(label.get_untracked(), "bye", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_number_typed_reaches_the_arg() {
+    let count = RwSignal::new(2.0);
+    let page = one("count", count).await;
+
+    page.find("input[type=number]").type_text("7").await;
+
+    assert_eq!(count.get_untracked(), 7.0, "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn reset_puts_every_arg_back_to_its_default() {
+    let (on, label, count) = (
+        RwSignal::new(true),
+        RwSignal::new("hi".to_string()),
+        RwSignal::new(2.0),
+    );
+    let page = settled(move || {
+        view! {
+            <Controls args=vec![
+                Arg::new("on", "bool", on),
+                Arg::new("label", "String", label),
+                Arg::new("count", "f64", count),
+            ] />
+        }
+    })
+    .await;
+    on.set(false);
+    label.set("bye".to_string());
+    count.set(7.0);
+
+    page.find(".theoria-reset").click().await;
+
+    assert_eq!(
+        (
+            on.get_untracked(),
+            label.get_untracked(),
+            count.get_untracked()
+        ),
+        (true, "hi".to_string(), 2.0),
+        "{page}"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn reset_shows_the_default_in_a_number_box_typed_in() {
+    let page = one("count", RwSignal::new(2.0)).await;
+    page.find("input[type=number]").type_text("7").await;
+
+    page.find(".theoria-reset").click().await;
+
+    assert_eq!(page.find("input[type=number]").value(), "2", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn moving_a_bounded_slider_moves_its_number_box() {
+    let page = one("radius", radius()).await;
+
+    page.find("input[type=range]").type_text("0.5").await;
+
+    assert_eq!(page.find("input[type=number]").value(), "0.5", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn moving_a_bounded_slider_reaches_the_arg() {
+    let radius = radius();
+    let page = one("radius", radius).await;
+
+    page.find("input[type=range]").type_text("0.5").await;
+
+    assert_eq!(radius.get_untracked().value(), 0.5, "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_bounded_number_typed_out_of_range_shows_the_bound_when_it_loses_focus() {
+    let page = one("radius", radius()).await;
+    let number = page.find("input[type=number]");
+    number.type_text("7").await;
+
+    number.blur().await;
+
+    assert_eq!(number.value(), "1", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_bounded_number_typed_out_of_range_moves_the_slider_to_the_bound() {
+    let page = one("radius", radius()).await;
+
+    page.find("input[type=number]").type_text("7").await;
+
+    assert_eq!(page.find("input[type=range]").value(), "1", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_bounded_number_reaches_the_arg_clamped_while_it_is_typed() {
+    let radius = radius();
+    let page = one("radius", radius).await;
+
+    page.find("input[type=number]").type_text("7").await;
+
+    assert_eq!(radius.get_untracked().value(), 1.0, "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_bounded_number_keeps_its_text_while_it_is_typed() {
+    let page = one("radius", radius()).await;
+    let number = page.find("input[type=number]");
+
+    number.type_text("7").await;
+
+    assert_eq!(number.value(), "7", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_bounded_number_typed_between_steps_reaches_the_arg_on_a_step() {
+    let radius = radius();
+    let page = one("radius", radius).await;
+
+    page.find("input[type=number]").type_text("0.3").await;
+
+    assert_eq!(radius.get_untracked().value(), 0.3125, "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn an_emptied_bounded_number_shows_the_value_again_when_it_loses_focus() {
+    let page = one("radius", radius()).await;
+    let number = page.find("input[type=number]");
+    number.type_text("").await;
+
+    number.blur().await;
+
+    assert_eq!(number.value(), "0.25", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn an_emptied_number_shows_the_value_again_when_it_loses_focus() {
+    let page = one("count", RwSignal::new(2.0)).await;
+    let number = page.find("input[type=number]");
+    number.type_text("").await;
+
+    number.blur().await;
+
+    assert_eq!(number.value(), "2", "{page}");
+}
+
+fn ink() -> RwSignal<Color> {
+    RwSignal::new(Color::from("#243832"))
+}
+
+#[wasm_bindgen_test]
+async fn picking_a_color_writes_its_hex_into_the_text() {
+    let page = one("ink", ink()).await;
+
+    page.find("input[type=color]").type_text("#ff8000").await;
+
+    assert_eq!(page.find("input[type=text]").value(), "#ff8000", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn picking_a_color_reaches_the_arg() {
+    let ink = ink();
+    let page = one("ink", ink).await;
+
+    page.find("input[type=color]").type_text("#ff8000").await;
+
+    assert_eq!(ink.get_untracked(), Color::from("#ff8000"), "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_color_typed_as_a_function_reaches_the_arg_as_written() {
+    let ink = ink();
+    let page = one("ink", ink).await;
+
+    page.find("input[type=text]")
+        .type_text("rgb(36 56 50 / 0.8)")
+        .await;
+
+    assert_eq!(
+        ink.get_untracked(),
+        Color::from("rgb(36 56 50 / 0.8)"),
+        "{page}"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn a_color_typed_into_the_text_paints_the_swatch() {
+    let page = one("ink", ink()).await;
+
+    page.find("input[type=text]")
+        .type_text("rgb(36 56 50 / 0.8)")
+        .await;
+
+    assert_eq!(
+        page.find(".theoria-swatch > span")
+            .style("background-color"),
+        Some("rgba(36, 56, 50, 0.8)".to_string()),
+        "{page}"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn text_that_is_not_a_color_empties_the_swatch() {
+    let page = one("ink", ink()).await;
+
+    page.find("input[type=text]").type_text("notacolor").await;
+
+    assert_eq!(
+        page.find(".theoria-swatch > span")
+            .style("background-color"),
+        None,
+        "{page}"
+    );
+}
+
+/// The page, and the picker's value once a `click` event reaches it, with
+/// `text` typed first. The event is dispatched rather than sent through
+/// `Element::click`, whose `HTMLElement.click()` would open the picker.
+async fn picker_clicked_on(text: &str) -> (Page, String) {
+    let page = one("ink", ink()).await;
+    page.find("input[type=text]").type_text(text).await;
+    let event = leptos::web_sys::Event::new("click").expect("a click event");
+
+    document()
+        .query_selector("input[type=color]")
+        .expect("a valid selector")
+        .expect("the picker")
+        .dispatch_event(&event)
+        .expect("the click is dispatched");
+
+    let value = page.find("input[type=color]").value();
+    (page, value)
+}
+
+#[wasm_bindgen_test]
+async fn clicking_the_picker_starts_it_at_the_swatchs_opaque_color() {
+    let (page, value) = picker_clicked_on("teal").await;
+    assert_eq!(value, "#008080", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn clicking_the_picker_starts_it_one_step_off_a_swatch_with_alpha() {
+    let (page, value) = picker_clicked_on("rgb(36 56 50 / 0.8)").await;
+    assert_eq!(value, "#243833", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn choosing_an_option_reaches_the_arg() {
+    let build = RwSignal::new(Choice::new(["dev", "0.13.0", "0.14.0"]).selected("0.13.0"));
+    let page = one("build", build).await;
+
+    page.find("select").choose("2").await;
+
+    assert_eq!(build.get_untracked().value(), "0.14.0", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn choosing_a_labelled_option_gives_the_arg_the_value_under_it() {
+    let font = RwSignal::new(
+        Choice::labelled([
+            ("Serif", "Georgia, serif"),
+            ("Sans", "system-ui, sans-serif"),
+        ])
+        .selected("Sans"),
+    );
+    let page = one("font", font).await;
+
+    page.find("select").choose("0").await;
+
+    assert_eq!(font.get_untracked().value(), "Georgia, serif", "{page}");
+}
+
+/// A card, as a struct whose fields are the controls.
+#[derive(Clone, Debug, StoryArg)]
+struct Card {
+    title: &'static str,
+    #[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]
+    radius: &'static str,
+    border: Border,
+    shadow: Option<Shadow>,
+}
+
+#[derive(Clone, Debug, StoryArg)]
+struct Border {
+    width: Bounded,
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = shadow())]
+struct Shadow {
+    blur: Bounded,
+}
+
+fn shadow() -> Shadow {
+    Shadow {
+        blur: Bounded::new(6.0).min(0.0).max(24.0).step(1.0),
+    }
+}
+
+/// Shows each field of the card it gets, one per element.
+#[story(card = Card {
+    title: "Patio",
+    radius: "0.5rem",
+    border: Border { width: Bounded::new(1.0).min(0.0).max(8.0).step(1.0) },
+    shadow: Some(shadow()),
+})]
+fn card(card: Signal<Card>) -> impl IntoView {
+    view! {
+        <p class="title">{move || card.get().title}</p>
+        <p class="radius">{move || card.get().radius}</p>
+        <p class="border">{move || card.get().border.width.value()}</p>
+        <p class="shadow">
+            {move || card.get().shadow.map_or_else(|| "none".to_string(), |s| s.blur.value().to_string())}
+        </p>
+    }
+}
+
+/// The card story beside its controls.
+async fn card_panel() -> Page {
+    settled(|| {
+        let story = card();
+        let args = story.args().to_vec();
+        view! {
+            <div class="stage">{story.view()}</div>
+            <Controls args=args />
+        }
+    })
+    .await
+}
+
+const TITLE: &str = r#"[role=group][aria-label="card"] input[aria-label="title"]"#;
+const RADIUS_SLIDER: &str =
+    r#"[role=group][aria-label="card"] input[type=range][aria-label="radius"]"#;
+const CARD_CODE: &str = r#"[role=group][aria-label="card"] > .control-code code"#;
+const BORDER_WIDTH: &str =
+    r#"[role=group][aria-label="border"] input[type=number][aria-label="width"]"#;
+const SHADOW_SWITCH: &str =
+    r#"[role=group][aria-label="shadow"] input[type=checkbox][aria-label="shadow"]"#;
+/// The shadow's blur box, which only a switched-on shadow draws.
+const BLUR: &str = r#"[role=group][aria-label="shadow"] input[type=number][aria-label="blur"]"#;
+
+#[wasm_bindgen_test]
+async fn a_field_typed_into_under_its_structs_name_reaches_the_story() {
+    let page = card_panel().await;
+
+    page.find(TITLE).type_text("Porch").await;
+
+    assert_eq!(page.find(".stage .title").text(), "Porch", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn switching_a_group_off_takes_it_from_the_story() {
+    let page = card_panel().await;
+
+    page.find(SHADOW_SWITCH).click().await;
+
+    assert_eq!(page.find(".stage .shadow").text(), "none", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn switching_a_group_off_takes_its_fields_from_the_panel() {
+    let page = card_panel().await;
+
+    page.find(SHADOW_SWITCH).click().await;
+
+    assert_eq!(page.count(BLUR), 0, "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn switching_a_group_on_again_shows_its_fields_as_they_were_left() {
+    let page = card_panel().await;
+    page.find(BLUR).type_text("9").await;
+    page.find(SHADOW_SWITCH).click().await;
+
+    page.find(SHADOW_SWITCH).click().await;
+
+    assert_eq!(page.find(BLUR).value(), "9", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_field_typed_into_inside_a_nested_group_reaches_the_story() {
+    let page = card_panel().await;
+
+    page.find(BORDER_WIDTH).type_text("4").await;
+
+    assert_eq!(page.find(".stage .border").text(), "4", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn moving_a_length_fields_slider_gives_the_story_the_length_in_its_unit() {
+    let page = card_panel().await;
+
+    page.find(RADIUS_SLIDER).type_text("1.5").await;
+
+    assert_eq!(page.find(".stage .radius").text(), "1.5rem", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn an_edit_to_a_field_rewrites_the_struct_args_code() {
+    let page = card_panel().await;
+    let before = page.find(CARD_CODE).text_content();
+    assert!(
+        before.contains(r#""Patio""#),
+        "the card's code has no \"Patio\" title to change: {before}"
+    );
+
+    page.find(TITLE).type_text("Porch").await;
+
+    assert_eq!(
+        page.find(CARD_CODE).text_content(),
+        before.replace(r#""Patio""#, r#""Porch""#),
+        "{page}"
+    );
+}

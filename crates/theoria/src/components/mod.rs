@@ -1,8 +1,9 @@
 //! theoria components, colocated Storybook-style: each `<name>.rs` sits beside
 //! its `<name>.stories.rs` (theoria stories, `stories` feature) and
-//! `<name>.native.tests.rs` (leptotes native-lane tests, `cfg(test)`). The
-//! dotted file names need `#[path]` since they aren't valid Rust module
-//! identifiers.
+//! `<name>.native.tests.rs` (leptotes native-lane tests, any target but
+//! wasm32), and, where the component acts on events, `<name>.browser.tests.rs`
+//! (leptotes browser-lane tests, wasm32 only). The dotted file names need
+//! `#[path]` since they aren't valid Rust module identifiers.
 
 mod controls;
 mod gallery;
@@ -45,19 +46,28 @@ pub fn stories() -> crate::Stories {
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "controls.native.tests.rs"]
 mod controls_native_tests;
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "markdown.native.tests.rs"]
 mod markdown_native_tests;
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "show_code.native.tests.rs"]
 mod show_code_native_tests;
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "story_nav.native.tests.rs"]
 mod story_nav_native_tests;
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "gallery.native.tests.rs"]
 mod gallery_native_tests;
+
+// The browser lane's tests run in one page, under wasm-bindgen-test's
+// runner, which takes this once per test binary.
+#[cfg(all(test, target_arch = "wasm32"))]
+wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
+
+#[cfg(all(test, target_arch = "wasm32"))]
+#[path = "controls.browser.tests.rs"]
+mod controls_browser_tests;

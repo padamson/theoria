@@ -19,11 +19,14 @@ items move to "in progress" when slp pulls them.
   `slp-ui` (so `leptotes` can render it under `ssr` and apps under `csr`).
 - **Components in `src/components/`**, Storybook-style: `<name>.rs` +
   `<name>.stories.rs` (behind the `stories` feature) +
-  `<name>.native.tests.rs` (leptotes).
-- **TDD / component-driven:** each component is spec'd with leptotes; real browser
-  behavior is covered by a playwright e2e (`theoria-e2e`) driving a gallery built
-  from theoria's *own* components as fixtures — never a `Gallery` inside a
-  `Gallery`.
+  `<name>.native.tests.rs` (leptotes), and `<name>.browser.tests.rs`
+  (leptotes's browser lane) for a component that acts on events.
+- **TDD / component-driven:** each component is spec'd with leptotes, and what
+  it does with an event is tested in leptotes's browser lane. What needs the
+  whole gallery (layout, the URL, the console, the clipboard, choosing a
+  story) is covered by a playwright e2e (`theoria-e2e`) driving a gallery
+  built from theoria's *own* components as fixtures — never a `Gallery`
+  inside a `Gallery`.
 - **`#[story]`'s constructor is always `pub fn`**, whatever the
   function's visibility, so an aggregator in another module can collect it.
   The function is written for the macro and nothing else calls it, so its

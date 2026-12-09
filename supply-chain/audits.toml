@@ -63,6 +63,12 @@ user-id = 3618 # David Tolnay (dtolnay)
 start = "2019-07-23"
 end = "2027-11-15"
 
+[[trusted.autocfg]]
+criteria = "safe-to-deploy"
+user-id = 539 # Josh Stone (cuviper)
+start = "2019-05-22"
+end = "2027-12-09"
+
 [[trusted.bitflags]]
 criteria = "safe-to-deploy"
 user-id = 3204 # Ashley Mannix (KodrAus)
@@ -74,6 +80,12 @@ criteria = "safe-to-deploy"
 user-id = 6741 # Alice Ryhl (Darksonn)
 start = "2021-01-11"
 end = "2027-11-15"
+
+[[trusted.cc]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/cc-rs"
+start = "2025-09-01"
+end = "2027-12-09"
 
 [[trusted.cfg-if]]
 criteria = "safe-to-deploy"
@@ -176,6 +188,12 @@ criteria = "safe-to-deploy"
 user-id = 33035 # Taiki Endo (taiki-e)
 start = "2021-04-24"
 end = "2027-11-15"
+
+[[trusted.find-msvc-tools]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/cc-rs"
+start = "2025-09-05"
+end = "2027-12-09"
 
 [[trusted.form_urlencoded]]
 criteria = "safe-to-deploy"
@@ -387,6 +405,12 @@ user-id = 55123 # rust-lang-owner
 start = "2024-08-15"
 end = "2027-11-15"
 
+[[trusted.libm]]
+criteria = "safe-to-deploy"
+user-id = 55123 # rust-lang-owner
+start = "2024-10-26"
+end = "2027-12-09"
+
 [[trusted.linux-raw-sys]]
 criteria = "safe-to-run"
 user-id = 6825 # Dan Gohman (sunfishcode)
@@ -422,6 +446,12 @@ criteria = "safe-to-deploy"
 user-id = 189 # Andrew Gallant (BurntSushi)
 start = "2019-07-07"
 end = "2027-11-15"
+
+[[trusted.minicov]]
+criteria = "safe-to-deploy"
+user-id = 2915 # Amanieu d'Antras (Amanieu)
+start = "2020-04-20"
+end = "2027-12-09"
 
 [[trusted.new_debug_unreachable]]
 criteria = "safe-to-run"
@@ -842,6 +872,24 @@ criteria = "safe-to-deploy"
 trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
 start = "2026-04-28"
 end = "2027-11-28"
+
+[[trusted.wasm-bindgen-test]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-04-28"
+end = "2027-12-09"
+
+[[trusted.wasm-bindgen-test-macro]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-04-28"
+end = "2027-12-09"
+
+[[trusted.wasm-bindgen-test-shared]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-04-28"
+end = "2027-12-09"
 
 [[trusted.wasm_split_helpers]]
 criteria = "safe-to-deploy"

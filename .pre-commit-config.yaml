@@ -67,6 +67,20 @@ repos:
         files: ^crates/theoria-e2e/
         pass_filenames: false
 
+      # The browser lane compiles only for wasm32, so the clippy above never
+      # sees it. This hook and `browser-tests` fire on what a wasm32 build of
+      # theoria's tests compiles: not the native-lane tests or the stories,
+      # which that build leaves out. The target is added on a clone that
+      # lacks it.
+      - id: cargo-clippy-wasm32
+        name: cargo clippy (wasm32)
+        description: Run clippy on the browser lane
+        entry: bash -c 'rustup target list --installed | grep -qx wasm32-unknown-unknown || rustup target add wasm32-unknown-unknown; exec cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets -- -D warnings'
+        language: system
+        files: ^(crates/theoria/(src/|Cargo\.toml)|Cargo\.(toml|lock))
+        exclude: &not-in-wasm32-build \.(native\.tests|stories)\.rs$
+        pass_filenames: false
+
       - id: cargo-check
         name: cargo check
         description: Check Rust code compiles
@@ -94,6 +108,18 @@ repos:
         entry: cargo test --doc --workspace
         language: system
         types: [rust]
+        pass_filenames: false
+
+      # The browser lane in headless Chrome and Firefox, as the `Browser
+      # tests` CI jobs run it. Needs both browsers installed; the script
+      # fetches the drivers and the wasm-bindgen runner on its first run.
+      - id: browser-tests
+        name: browser tests
+        description: Run the browser lane in headless Chrome and Firefox
+        entry: ./scripts/browser-tests.sh
+        language: system
+        files: ^(crates/theoria/(src/|Cargo\.toml)|Cargo\.(toml|lock)|scripts/browser-tests\.sh)
+        exclude: *not-in-wasm32-build
         pass_filenames: false
 
       # cargo deny checks licenses, bans and sources. Advisories go

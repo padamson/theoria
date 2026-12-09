@@ -61,10 +61,12 @@ exclude_re = [
     'replace stack_with_frames -> String',
     # theoria's own story list (`components::stories`), as the stories files.
     'components/mod.rs:.*replace stories -> crate::Stories',
-    # theoria's browser-only code, which theoria-e2e drives in Chromium.
-    # A click's modifier keys and the control handlers' reads of the event
-    # and of the swatch's computed color run only in an `on:` handler, which
-    # a leptotes render never fires. Writing the URL and `localStorage` runs
+    # theoria's browser-only code, which only a browser runs: the browser
+    # lane (`*.browser.tests.rs`, wasm32) and theoria-e2e, and cargo-mutants
+    # runs neither, only nextest's native build. A click's modifier keys and
+    # the control handlers' reads of the event and of the swatch's computed
+    # color run only in an `on:` handler, which a leptotes render never
+    # fires. Writing the URL and `localStorage` runs
     # only in an `Effect`, which `ssr` does not run, and is a no-op without
     # `csr`.
     'components/story_nav.rs:.*replace Modifiers::of -> Self',

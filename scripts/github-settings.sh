@@ -75,6 +75,9 @@ required_checks() {
     "Test on macos-latest" \
     "Test on windows-latest" \
     "E2E" \
+    "Browser tests (chrome)" \
+    "Browser tests (firefox)" \
+    "Browser tests (safari)" \
     "supply-chain / License & Dependency Check" \
     "supply-chain / Supply Chain Review" \
     "mutation / Mutation Testing (diff)"

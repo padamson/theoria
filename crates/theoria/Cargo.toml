@@ -41,9 +41,13 @@ stories = []
 [package.metadata.docs.rs]
 features = ["csr"]
 
-# theoria's own UI is component-driven and TDD'd with leptotes (rendered under ssr).
+# theoria's own UI is component-driven and TDD'd with leptotes: its native lane
+# renders under ssr, and its browser lane (a wasm32 build) under csr.
 [dev-dependencies]
 leptotes = { git = "https://github.com/padamson/leptotes", branch = "main" }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
 
 [lints]
 workspace = true

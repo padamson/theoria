@@ -57,6 +57,21 @@ lockfile check need Chromium:
 without `--run-ignored all` nextest exits with "no tests to run", and with
 it a test fails, naming the build command, when the gallery is missing.
 
+leptotes's browser lane runs each `<name>.browser.tests.rs` in headless
+Chrome and Firefox, which need to be installed. The script fetches the
+wasm-bindgen runner `Cargo.lock` records and the drivers into
+`target/tools/` on its first run:
+
+```bash
+./scripts/browser-tests.sh                   # Chrome, then Firefox
+./scripts/browser-tests.sh --browser safari  # once `sudo safaridriver --enable` has run
+cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets -- -D warnings
+```
+
+A session runs the script as the whole of its own Bash call, which the
+sandbox's `./scripts/browser-tests.sh *` exclusion covers. Sandboxed,
+chromedriver cannot create its temporary directories.
+
 `serve` rebuilds on any change under the stories crate's `src/`, which the
 generated `Trunk.toml` watches (theoria's own, for `theoria-e2e.toml`), and
 under the paths the config's `stylesheets` and `copy-dirs` name. A change to the
@@ -203,7 +218,10 @@ name and args, `matches!` on an `ArgControl` variant, a selector query on
 `leptotes::dom` (`dom.find(".theoria-stage").text()`), never a substring
 of the rendered HTML. Components live in `src/components/` as
 `<name>.rs`, with `<name>.stories.rs` (behind the `stories` feature) and
-`<name>.native.tests.rs` beside it. A test that needs something a fresh clone may
+`<name>.native.tests.rs` beside it, and `<name>.browser.tests.rs` for a
+component that acts on events. A browser test mounts the component with
+`leptotes::browser::mount`, acts on it, and asserts on the signal the
+action reached or on what the page then shows. A test that needs something a fresh clone may
 lack is gated with `#[ignore = "reason; run with ..."]`. Never `return`
 from a test because a precondition is missing.
 

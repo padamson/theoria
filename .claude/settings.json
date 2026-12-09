@@ -11,7 +11,9 @@
       "cargo nextest run *",
       "cargo run *",
       "./scripts/mutants.sh *",
-      "prek *"
+      "prek *",
+      "./scripts/browser-tests.sh",
+      "./scripts/browser-tests.sh *"
     ]
   }
 }

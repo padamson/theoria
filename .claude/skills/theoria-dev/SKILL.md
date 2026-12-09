@@ -82,9 +82,30 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   .texts("a")`), and read an attribute off every match with `dom.attrs(sel,
   name)`, which gives one `Option<&str>` per match, in order, `None` where a
   match lacks it. Build signals
-  inside the closure. leptotes renders under `ssr`, which the workspace
-  gets through the leptotes dev-dependency; Leptos writes a `style` value
-  with a trailing `;`.
+  inside the closure. Read one declaration of a `style` with
+  `el.style(property)`, which leaves out the `;` Leptos writes after it.
+  leptotes renders under `ssr`, which the workspace gets through the
+  leptotes dev-dependency.
+- **Component interactions:** a component that acts on events has
+  `<name>.browser.tests.rs` beside it, behind `cfg(all(test, target_arch =
+  "wasm32"))`. Every native test module, in `components/mod.rs` and in
+  `lib.rs`, is behind `not(target_arch = "wasm32")`, since a wasm32 build
+  has no `leptotes::dom`. A test makes the arg's signal, mounts the
+  component with `leptotes::browser::mount`, acts on it (`click`,
+  `type_text`, `choose`, `blur`), and asserts on the signal the action
+  reached, or on the page for what the component shows. It mounts
+  through the file's `settled`, which awaits a tick after
+  `mount`: tachys writes a `prop:value` in a microtask, and text typed
+  before that runs is overwritten with the starting value. A struct arg goes
+  through a `#[story]` in the test file, mounted beside `<Controls
+  args=story.args().to_vec() />`. `components/mod.rs` calls
+  `wasm_bindgen_test_configure!(run_in_browser)` once for every browser
+  module. `scripts/browser-tests.sh` runs them (`cargo test --target
+  wasm32-unknown-unknown -p theoria --lib`) in Chrome and Firefox, and a
+  session needs its sandbox exclusion to run it. What stays in
+  theoria-e2e: layout, the console and the clipboard, choosing another
+  story, and typing key by key or pressing Enter, since `type_text`
+  replaces the value at once and `press` has no default action.
 - **Macro:** what `#[story]` accepts is tested through the `Story` it
   builds: use `#[story]` on a function in `lib.rs`'s `story_macro_tests`
   and check the `Story` (inside an `Owner`, since the args are signals),
@@ -107,7 +128,7 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   `Cargo.lock` is copied in. Its fixtures are workspaces cargo can load
   (`write_workspace`), since `generate` runs `cargo locate-project`, which
   would otherwise look for a workspace above the temp directory.
-- **Browser:** theoria-e2e discovers every story from the sidebar's links at
+- **End to end:** theoria-e2e discovers every story from the sidebar's links at
   run time and opens each by its URL, so a new story is covered without
   editing the test. Every browser
   test runs its body through `with_gallery`, which fails when the gallery
@@ -127,9 +148,10 @@ reachable only end to end: `main`, `trunk`, and the `story` adapter; the
 `*.stories.rs` files and `components::stories`, which theoria-e2e opens;
 and theoria's browser-only code (the layer `Stories::mount` declares, the URL and `localStorage`, a click's
 modifier keys, the control handlers' event reads, each divider's pointer
-capture and its measure of the drawn columns), which a leptotes render
-never runs. Logic an event handler runs goes in a function a native test
-can call (`Bounded::set`), so only the handler's wiring is left to e2e.
+capture and its measure of the drawn columns), which only a browser runs:
+the browser lane and theoria-e2e drive it, and cargo-mutants runs neither.
+Logic an event handler runs goes in a function a native test can call
+(`Bounded::set`), so only the handler's wiring is left to a browser test.
 
 ## The CLI's harness
 
