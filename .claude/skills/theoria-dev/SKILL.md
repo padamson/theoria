@@ -63,8 +63,8 @@ gates, and `skills/theoria-usage/` is what a consumer reads.
 ## Components, stories, and tests
 
 Each component is three files in `crates/theoria/src/components/`:
-`<name>.rs`, `<name>.stories.rs` (behind `stories`), and `<name>.tests.rs`
-(behind `cfg(test)`). The dotted names are not Rust identifiers, so
+`<name>.rs`, `<name>.stories.rs` (behind `stories`), and
+`<name>.native.tests.rs` (behind `cfg(test)`). The dotted names are not Rust identifiers, so
 `components/mod.rs` declares each with `#[path = "..."]`. A new component
 needs four edits there: the `mod`, the `pub use`, the stories module and
 its line in `stories()`, and the tests module.

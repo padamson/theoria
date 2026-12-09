@@ -1,7 +1,8 @@
 //! theoria components, colocated Storybook-style: each `<name>.rs` sits beside
 //! its `<name>.stories.rs` (theoria stories, `stories` feature) and
-//! `<name>.tests.rs` (leptotes component tests, `cfg(test)`). The dotted file
-//! names need `#[path]` since they aren't valid Rust module identifiers.
+//! `<name>.native.tests.rs` (leptotes native-lane tests, `cfg(test)`). The
+//! dotted file names need `#[path]` since they aren't valid Rust module
+//! identifiers.
 
 mod controls;
 mod gallery;
@@ -45,18 +46,18 @@ pub fn stories() -> crate::Stories {
 }
 
 #[cfg(test)]
-#[path = "controls.tests.rs"]
-mod controls_tests;
+#[path = "controls.native.tests.rs"]
+mod controls_native_tests;
 #[cfg(test)]
-#[path = "markdown.tests.rs"]
-mod markdown_tests;
+#[path = "markdown.native.tests.rs"]
+mod markdown_native_tests;
 #[cfg(test)]
-#[path = "show_code.tests.rs"]
-mod show_code_tests;
+#[path = "show_code.native.tests.rs"]
+mod show_code_native_tests;
 #[cfg(test)]
-#[path = "story_nav.tests.rs"]
-mod story_nav_tests;
+#[path = "story_nav.native.tests.rs"]
+mod story_nav_native_tests;
 
 #[cfg(test)]
-#[path = "gallery.tests.rs"]
-mod gallery_tests;
+#[path = "gallery.native.tests.rs"]
+mod gallery_native_tests;

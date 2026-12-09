@@ -18,8 +18,8 @@ items move to "in progress" when slp pulls them.
   passthrough features); the consumer picks the runtime — same reason as
   `slp-ui` (so `leptotes` can render it under `ssr` and apps under `csr`).
 - **Components in `src/components/`**, Storybook-style: `<name>.rs` +
-  `<name>.stories.rs` (behind the `stories` feature) + `<name>.tests.rs`
-  (leptotes).
+  `<name>.stories.rs` (behind the `stories` feature) +
+  `<name>.native.tests.rs` (leptotes).
 - **TDD / component-driven:** each component is spec'd with leptotes; real browser
   behavior is covered by a playwright e2e (`theoria-e2e`) driving a gallery built
   from theoria's *own* components as fixtures — never a `Gallery` inside a

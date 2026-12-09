@@ -10,7 +10,7 @@ use super::gallery::{
     Drag, GALLERY_CSS, Opening, PANEL, SIDEBAR, Step, gallery_opened_at, opening, starts_a_drag,
     story_href, story_in, with_story,
 };
-use super::story_nav_tests::badges;
+use super::story_nav_native_tests::badges;
 use crate::{Arg, Stories, Story};
 
 fn alpha_beta() -> Vec<Story> {
