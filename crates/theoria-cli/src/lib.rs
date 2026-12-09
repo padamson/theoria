@@ -35,6 +35,7 @@ use toml::{Table, Value};
 #[derive(Parser)]
 #[command(
     name = "theoria",
+    bin_name = "theoria",
     version,
     about = "Generate and serve a Leptos component gallery"
 )]
@@ -1081,6 +1082,42 @@ mod tests {
         let code = run(generate_args(&tmp.path().join("theoria.toml")));
 
         assert_eq!(code, ExitCode::FAILURE);
+    }
+
+    fn usage_line(help: &str) -> Option<&str> {
+        help.lines().find(|line| line.starts_with("Usage:"))
+    }
+
+    fn help(args: &[&str]) -> String {
+        Cli::try_parse_from(args)
+            .err()
+            .expect("`--help` exits through a clap error")
+            .render()
+            .to_string()
+    }
+
+    // A consumer's runner package (`gallery`, run as `cargo theoria`) is
+    // `args[0]`, which clap would otherwise put in the usage line.
+    #[test]
+    fn a_subcommands_usage_line_names_theoria_under_any_runner() {
+        let help = help(&["gallery", "serve", "--help"]);
+
+        assert_eq!(
+            usage_line(&help),
+            Some("Usage: theoria serve [OPTIONS]"),
+            "{help}"
+        );
+    }
+
+    #[test]
+    fn the_top_level_usage_line_names_theoria_under_any_runner() {
+        let help = help(&["gallery", "--help"]);
+
+        assert_eq!(
+            usage_line(&help),
+            Some("Usage: theoria [OPTIONS] <COMMAND>"),
+            "{help}"
+        );
     }
 
     #[test]
