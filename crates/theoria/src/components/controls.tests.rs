@@ -2,21 +2,11 @@
 
 use leptos::prelude::*;
 
-use leptotes::{Dom, Element};
+use leptotes::Dom;
 
 use super::Controls;
 use super::controls::{copy_said, picker_start};
 use crate::{Arg, Bounded, Choice, Color, Story, StoryArg, story};
-
-/// `attr` on every element in `elements`, in order, `None` where it is missing.
-pub(super) fn each<'a>(elements: Vec<Element<'a>>, attr: &str) -> Vec<Option<&'a str>> {
-    elements.into_iter().map(|el| el.attr(attr)).collect()
-}
-
-/// A one-declaration `style` value without the `;` Leptos writes after it.
-fn declaration(style: Option<&str>) -> Option<&str> {
-    style.map(|style| style.trim_end_matches(';'))
-}
 
 fn three_args() -> Dom {
     leptotes::dom(|| {
@@ -53,7 +43,7 @@ fn each_row_shows_its_args_type_as_the_story_wrote_it() {
 fn each_arg_gets_the_input_its_type_picks() {
     let dom = three_args();
     assert_eq!(
-        each(dom.find_all("input"), "type"),
+        dom.attrs("input", "type"),
         [Some("checkbox"), Some("number"), Some("text")],
         "{dom}"
     );
@@ -113,7 +103,7 @@ fn quarter_steps() -> Dom {
 fn a_bounded_control_with_both_bounds_draws_a_number_box_then_a_slider() {
     let dom = quarter_steps();
     assert_eq!(
-        each(dom.find_all("input"), "type"),
+        dom.attrs("input", "type"),
         [Some("number"), Some("range")],
         "{dom}"
     );
@@ -122,28 +112,20 @@ fn a_bounded_control_with_both_bounds_draws_a_number_box_then_a_slider() {
 #[test]
 fn a_bounded_controls_inputs_both_carry_its_min() {
     let dom = quarter_steps();
-    assert_eq!(
-        each(dom.find_all("input"), "min"),
-        [Some("0"), Some("0")],
-        "{dom}"
-    );
+    assert_eq!(dom.attrs("input", "min"), [Some("0"), Some("0")], "{dom}");
 }
 
 #[test]
 fn a_bounded_controls_inputs_both_carry_its_max() {
     let dom = quarter_steps();
-    assert_eq!(
-        each(dom.find_all("input"), "max"),
-        [Some("1"), Some("1")],
-        "{dom}"
-    );
+    assert_eq!(dom.attrs("input", "max"), [Some("1"), Some("1")], "{dom}");
 }
 
 #[test]
 fn a_bounded_controls_inputs_both_carry_its_step() {
     let dom = quarter_steps();
     assert_eq!(
-        each(dom.find_all("input"), "step"),
+        dom.attrs("input", "step"),
         [Some("0.0625"), Some("0.0625")],
         "{dom}"
     );
@@ -152,11 +134,7 @@ fn a_bounded_controls_inputs_both_carry_its_step() {
 #[test]
 fn a_bounded_control_without_both_bounds_draws_only_a_number_box() {
     let dom = bounded_control(Bounded::new(3.0).min(0.0));
-    assert_eq!(
-        each(dom.find_all("input"), "type"),
-        [Some("number")],
-        "{dom}"
-    );
+    assert_eq!(dom.attrs("input", "type"), [Some("number")], "{dom}");
 }
 
 #[test]
@@ -190,7 +168,7 @@ fn color_control(color: &str) -> Dom {
 fn a_color_control_draws_a_picker_then_a_text_field() {
     let dom = color_control("#243832");
     assert_eq!(
-        each(dom.find_all("input"), "type"),
+        dom.attrs("input", "type"),
         [Some("color"), Some("text")],
         "{dom}"
     );
@@ -200,8 +178,8 @@ fn a_color_control_draws_a_picker_then_a_text_field() {
 fn a_color_controls_swatch_is_painted_with_the_color_as_written() {
     let dom = color_control("rgb(36 56 50 / 0.8)");
     assert_eq!(
-        declaration(dom.find(".theoria-swatch > span").attr("style")),
-        Some("background-color:rgb(36 56 50 / 0.8)"),
+        dom.find(".theoria-swatch > span").style("background-color"),
+        Some("rgb(36 56 50 / 0.8)"),
         "{dom}"
     );
 }
@@ -310,38 +288,26 @@ fn a_checkbox_is_named_for_its_arg() {
             ] />
         }
     });
-    assert_eq!(
-        each(dom.find_all("input"), "aria-label"),
-        [Some("active")],
-        "{dom}"
-    );
+    assert_eq!(dom.attrs("input", "aria-label"), [Some("active")], "{dom}");
 }
 
 #[test]
 fn a_number_box_is_named_for_its_arg() {
     let dom = number_control(12.5);
-    assert_eq!(
-        each(dom.find_all("input"), "aria-label"),
-        [Some("width")],
-        "{dom}"
-    );
+    assert_eq!(dom.attrs("input", "aria-label"), [Some("width")], "{dom}");
 }
 
 #[test]
 fn a_text_field_is_named_for_its_arg() {
     let dom = text_control();
-    assert_eq!(
-        each(dom.find_all("input"), "aria-label"),
-        [Some("label")],
-        "{dom}"
-    );
+    assert_eq!(dom.attrs("input", "aria-label"), [Some("label")], "{dom}");
 }
 
 #[test]
 fn a_bounded_controls_number_box_and_slider_are_both_named_for_its_arg() {
     let dom = bounded_control(Bounded::new(0.25).min(0.0).max(1.0));
     assert_eq!(
-        each(dom.find_all("input"), "aria-label"),
+        dom.attrs("input", "aria-label"),
         [Some("radius"), Some("radius")],
         "{dom}"
     );
@@ -351,7 +317,7 @@ fn a_bounded_controls_number_box_and_slider_are_both_named_for_its_arg() {
 fn a_color_controls_picker_and_text_field_are_both_named_for_its_arg() {
     let dom = color_control("#243832");
     assert_eq!(
-        each(dom.find_all("input"), "aria-label"),
+        dom.attrs("input", "aria-label"),
         [Some("ink"), Some("ink")],
         "{dom}"
     );
@@ -395,7 +361,7 @@ fn a_group_is_labelled_by_its_name() {
 fn a_group_draws_a_control_per_arg_inside_it() {
     let dom = group_control();
     assert_eq!(
-        each(dom.find("[role=group]").find_all("input"), "type"),
+        dom.find("[role=group]").attrs("input", "type"),
         [Some("number"), Some("checkbox")],
         "{dom}"
     );

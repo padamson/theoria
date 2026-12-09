@@ -560,17 +560,6 @@ fn a_stored_value_that_is_no_width_is_the_default() {
     }
 }
 
-/// The value of `property` in an element's `style`, as Leptos writes it
-/// (`name: value;` for each declaration).
-fn style<'a>(dom: &'a Dom, selector: &str, property: &str) -> Option<&'a str> {
-    dom.find(selector)
-        .attr("style")?
-        .split(';')
-        .filter_map(|declaration| declaration.split_once(':'))
-        .find(|(name, _)| name.trim() == property)
-        .map(|(_, value)| value.trim())
-}
-
 /// The divider before the panel.
 const PANEL_DIVIDER: &str = ".theoria-stage + .theoria-divider";
 /// The divider after the sidebar.
@@ -719,7 +708,7 @@ fn each_divider_reads_a_width_within_its_range_before_it_is_measured() {
 fn the_panel_starts_at_its_default_width() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        style(&dom, ".theoria-panel", "flex-basis"),
+        dom.find(".theoria-panel").style("flex-basis"),
         Some("280px"),
         "{dom}"
     );
@@ -729,7 +718,7 @@ fn the_panel_starts_at_its_default_width() {
 fn the_panel_shrinks_no_narrower_than_its_least() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        style(&dom, ".theoria-panel", "min-width"),
+        dom.find(".theoria-panel").style("min-width"),
         Some("220px"),
         "{dom}"
     );
@@ -739,7 +728,7 @@ fn the_panel_shrinks_no_narrower_than_its_least() {
 fn the_sidebar_starts_at_its_default_width() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        style(&dom, ".theoria-nav", "flex-basis"),
+        dom.find(".theoria-nav").style("flex-basis"),
         Some("210px"),
         "{dom}"
     );
@@ -749,7 +738,7 @@ fn the_sidebar_starts_at_its_default_width() {
 fn the_sidebar_shrinks_no_narrower_than_its_least() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        style(&dom, ".theoria-nav", "min-width"),
+        dom.find(".theoria-nav").style("min-width"),
         Some("160px"),
         "{dom}"
     );
@@ -759,7 +748,7 @@ fn the_sidebar_shrinks_no_narrower_than_its_least() {
 fn the_stage_shrinks_no_narrower_than_200px() {
     let dom = gallery_of(alpha_beta());
     assert_eq!(
-        style(&dom, ".theoria-stage", "min-width"),
+        dom.find(".theoria-stage").style("min-width"),
         Some("200px"),
         "{dom}"
     );

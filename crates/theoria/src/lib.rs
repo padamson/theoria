@@ -2624,13 +2624,7 @@ mod derive_tests {
             ink.set(Color::from("rebeccapurple"));
             story.view()
         });
-        assert_eq!(
-            dom.find("p")
-                .attr("style")
-                .map(|style| style.trim_end_matches(';')),
-            Some("color:rebeccapurple"),
-            "{dom}"
-        );
+        assert_eq!(dom.find("p").style("color"), Some("rebeccapurple"), "{dom}");
     }
 
     #[test]

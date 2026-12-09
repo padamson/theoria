@@ -5,7 +5,6 @@ use leptos::prelude::*;
 use leptotes::Dom;
 
 use super::StoryNav;
-use super::controls_tests::each;
 use super::gallery::story_href;
 use super::story_nav::{Modifiers, NavNode, build_tree};
 
@@ -78,7 +77,7 @@ fn marks_only_the_stories_with_docs() {
 fn marks_the_selected_item_as_the_current_page() {
     let dom = nav(vec!["Alpha", "Beta"], Some(1));
     assert_eq!(
-        each(dom.find_all("a"), "aria-current"),
+        dom.attrs("a", "aria-current"),
         [None, Some("page")],
         "{dom}"
     );
@@ -211,17 +210,9 @@ fn a_click_with_any_one_modifier_is_not_plain() {
 fn each_level_of_groups_indents_its_links_one_step_further() {
     let dom = nav(vec!["Top", "A/In one", "A/B/In two"], Some(0));
     let indents: Vec<Option<&str>> = dom
-        .attrs("a", "style")
+        .find_all("a")
         .into_iter()
-        .map(|style| style.map(|style| style.trim_end_matches(';')))
+        .map(|a| a.style("padding-left"))
         .collect();
-    assert_eq!(
-        indents,
-        [
-            Some("padding-left: 8px"),
-            Some("padding-left: 20px"),
-            Some("padding-left: 32px")
-        ],
-        "{dom}"
-    );
+    assert_eq!(indents, [Some("8px"), Some("20px"), Some("32px")], "{dom}");
 }
