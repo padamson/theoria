@@ -81,8 +81,11 @@ generated once at start, with a copy of the lockfile.
 ## Claude Code sandbox
 
 The sandbox is on in user settings for every repo, and a session never
-writes outside its own working tree. There is no per-repo sandbox file
-to look for.
+writes outside its own working tree. `.claude/settings.json` (tracked)
+adds this repo's part: local port binding, the Mach lookups that
+network access needs (`configd`, `trustd.agent`), and the commands that
+run outside the sandbox. A session cannot write it, so a change to it is
+a manual check (below).
 
 ## Pre-commit hooks
 
