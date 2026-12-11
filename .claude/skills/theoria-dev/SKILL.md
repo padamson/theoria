@@ -87,13 +87,16 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   leptotes renders under `ssr`, which the workspace gets through the
   leptotes dev-dependency.
 - **Component interactions:** a component that acts on events has
-  `<name>.browser.tests.rs` beside it, behind `cfg(all(test, target_arch =
-  "wasm32"))`. Every native test module, in `components/mod.rs` and in
-  `lib.rs`, is behind `not(target_arch = "wasm32")`, since a wasm32 build
-  has no `leptotes::dom`. A test makes the arg's signal, mounts the
-  component with `leptotes::browser::mount`, acts on it (`click`,
-  `type_text`, `choose`, `blur`), and asserts on the signal the action
-  reached, or on the page for what the component shows. It mounts
+  `<name>.browser.tests.rs` beside it, behind `#[cfg(test)]` and
+  `#[cfg(target_arch = "wasm32")]`. Every native test module, in
+  `components/mod.rs` and in `lib.rs`, is behind `#[cfg(test)]` and
+  `#[cfg(not(target_arch = "wasm32"))]`, since a wasm32 build has no
+  `leptotes::dom`. The two stay separate attributes: cargo-mutants skips
+  only an item under a bare `#[cfg(test)]`, and mutates the tests under
+  `cfg(all(test, ...))`, which its native run then misses. A test makes
+  the arg's signal, mounts the component with `leptotes::browser::mount`,
+  acts on it (`click`, `type_text`, `choose`, `blur`), and asserts on the
+  signal the action reached, or on the page for what the component shows. It mounts
   through the file's `settled`, which awaits a tick after
   `mount`: tachys writes a `prop:value` in a microtask, and text typed
   before that runs is overwritten with the starting value. A struct arg goes
