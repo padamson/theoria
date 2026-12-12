@@ -18,6 +18,19 @@ test. Stories are not tests. They are for a person looking at the component.
    wiring (which arg feeds which input) with leptotes, through
    `story.view()`, in a build that compiles the stories
    (`references/usage.md`).
+
+   A playground shows the component as a site configures it. Each control
+   is one of the component's inputs, named the way a site writes it, and it
+   starts on a value where that input's effect shows. The story adds no
+   behavior the component lacks.
+
+   When theoria has no control for an input (a callback, or a list of
+   something other than a struct), the playground holds that input fixed
+   and its description says so. The missing control goes to theoria as a
+   request, not into the story as a workaround. A list of leaves may
+   instead keep its length fixed and give each item its own arg. A list of
+   structs is a `Vec` arg, with a group per item and Add and Remove
+   buttons (`references/usage.md`).
 5. Hand the gallery to a person. A session can run `theoria serve` but
    cannot see the result, so this step ends by naming the stories to open
    and what a pass looks like in each.
@@ -44,8 +57,16 @@ test. Stories are not tests. They are for a person looking at the component.
   opens a story a person would look at is fine (step 6).
 - **A story that navigates away.** A link or a menu inside a story opens
   an address the gallery does not serve. Stub the navigation in every
-  interactive story. A story of a composed page inherits the problem from
-  its parts, so check those stories too.
+  interactive story, and do not draw the next page in its place, which
+  shows behavior the component lacks. A story of a composed page inherits
+  the problem from its parts, so check those stories too.
+- **A playground that fakes a capability.** A story that supplies a
+  stand-in so a control has something to show (a highlighter the
+  component does not have, so a checkbox for it changes the stage) shows
+  a person a component that does not exist. So does a control with no effect in the
+  gallery (a `class` arg whose rules only the site's stylesheet has). Hold
+  the input fixed, say so in the description, and ask theoria or the
+  component for what is missing.
 - **The gallery has no CSS reset, and the site does.** A component can look
   right in the gallery and lose an underline or change width under a
   site's reset (Tailwind's, say). Make the component's rules set whatever a
