@@ -41,7 +41,12 @@
 - `Choice<V>` is one of a fixed list of values, picked from a menu (a
   `<select>`). The attribute gives the list: `Choice::new(["dev",
   "0.13.0"])` labels each value by its text, and `Choice::labelled([("Serif",
-  "Georgia, serif"), ...])` gives each its own label. The first option
+  "Georgia, serif"), ...])` gives each its own label.
+  `Choice::coded([("Code::html", Code::html as fn(&str) -> Code), ...])`
+  is for values whose `Debug` is not the code a site writes (a `fn`, which
+  prints as an address, or an enum, whose derived `Debug` drops the type's
+  name): each label is that code, and a struct arg's Copy text shows it in
+  place of the value's `Debug`. The first option
   starts selected unless `.selected("label")` names another. An empty
   list, or a label no option has, panics when the story is built, and a
   `Choice` arg with no list in the attribute does not compile. The body
@@ -59,7 +64,9 @@
   seconds. Without `Debug` the struct does not compile ("`Theme`
   doesn't implement `Debug`"). The text is the struct's own `Debug`, so a
   `&'static str` field reads as a string literal, but a `Bounded` or
-  `Color` field reads as theoria's struct, not as the code that builds it. `#[story_arg(color)]` on a `&'static str` field
+  `Color` field reads as theoria's struct, not as the code that builds it.
+  A `Choice` field reads as its selected value's `Debug`, or, for a
+  `Choice::coded`, as its selected label. `#[story_arg(color)]` on a `&'static str` field
   makes it a color, and on the struct makes every field written
   `&'static str` one (a type alias for it is not seen there).
   `#[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]` on

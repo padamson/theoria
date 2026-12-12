@@ -159,10 +159,26 @@ impl ChoiceControl {
 ///     view! { <p>{build.value()}</p> }
 /// }
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+///
+/// A struct arg's code shows a `Choice` field as its selected value's
+/// `Debug`. Where that is not the code a site writes, as a `fn`'s address or
+/// a derived enum's bare variant is not, build the list with
+/// [`Choice::coded`], whose labels are that code:
+///
+/// ```
+/// use theoria::Choice;
+///
+/// fn html() {}
+/// fn text() {}
+/// let passed_as = Choice::coded([("Code::html", html as fn()), ("Code::text", text)]);
+/// assert_eq!(format!("{passed_as:?}"), "Code::html");
+/// ```
+#[derive(Clone, PartialEq)]
 pub struct Choice<T> {
     options: Vec<(String, T)>,
     selected: usize,
+    /// Whether each label is the code a site writes its value as.
+    coded: bool,
 }
 
 impl<T> Choice<T> {
@@ -194,6 +210,22 @@ impl<T> Choice<T> {
         Self {
             options,
             selected: 0,
+            coded: false,
+        }
+    }
+
+    /// Values under labels that are the code a site writes them as, as
+    /// `(code, value)`, for values whose `Debug` is not that code. A struct
+    /// arg's code shows the selected label.
+    ///
+    /// # Panics
+    ///
+    /// If `options` is empty.
+    #[must_use]
+    pub fn coded<L: Into<String>>(options: impl IntoIterator<Item = (L, T)>) -> Self {
+        Self {
+            coded: true,
+            ..Self::labelled(options)
         }
     }
 
@@ -229,6 +261,17 @@ impl<T> Choice<T> {
             self.selected = index;
         }
         changed
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for Choice<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (label, value) = &self.options[self.selected];
+        if self.coded {
+            f.write_str(label)
+        } else {
+            value.fmt(f)
+        }
     }
 }
 
@@ -874,8 +917,8 @@ pub mod __private {
 /// A struct that derives `StoryArg` (and `Clone` and `Debug`) is one arg with
 /// a control per field, picked by the field's type as a parameter's is, with
 /// `&'static str` a text box. Each field's doc comment is shown with its
-/// control, and the arg's value is shown under them as `{:#?}` writes it,
-/// with a button that copies it. `#[story_arg(color)]` makes a `&'static str` field a color, and
+/// control, and the arg's value is shown under them as `{:#?}` writes it
+/// (a [`Choice`] field as its selected option), with a button that copies it. `#[story_arg(color)]` makes a `&'static str` field a color, and
 /// on the struct makes every field written `&'static str` one.
 /// `#[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]`
 /// makes a `&'static str` field a number in that unit, a slider when it has
@@ -2300,6 +2343,49 @@ mod choice_tests {
     #[should_panic(expected = "a Choice needs at least one option")]
     fn a_choice_with_no_options_panics() {
         let _ = Choice::new(Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_choice_of_values_debugs_as_the_selected_value() {
+        let build = Choice::new(["dev", "0.14.0"]).selected("0.14.0");
+        assert_eq!(format!("{build:?}"), "\"0.14.0\"");
+    }
+
+    #[test]
+    fn a_labelled_choice_debugs_as_the_selected_value() {
+        let font =
+            Choice::labelled([("Serif", "Georgia, serif"), ("Sans", "system-ui")]).selected("Sans");
+        assert_eq!(format!("{font:?}"), "\"system-ui\"");
+    }
+
+    #[test]
+    fn a_coded_choice_debugs_as_the_selected_label() {
+        fn html() {}
+        fn text() {}
+        let passed_as = Choice::coded([("Code::html", html as fn()), ("Code::text", text)])
+            .selected("Code::text");
+        assert_eq!(format!("{passed_as:#?}"), "Code::text");
+    }
+
+    #[test]
+    fn a_coded_option_gives_its_value_not_its_label() {
+        let size = Choice::coded([("Size::SMALL", 12.0), ("Size::LARGE", 20.0)]);
+        assert_eq!(size.value(), 12.0);
+    }
+
+    #[test]
+    fn a_choice_of_values_debugs_pretty_as_the_value_does() {
+        #[derive(Clone, Debug)]
+        struct Size {
+            px: u32,
+        }
+        impl std::fmt::Display for Size {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "{}px", self.px)
+            }
+        }
+        let sizes = Choice::new([Size { px: 4 }]);
+        assert_eq!(format!("{sizes:#?}"), "Size {\n    px: 4,\n}");
     }
 }
 
