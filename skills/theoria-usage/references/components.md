@@ -17,7 +17,10 @@ test. Stories are not tests. They are for a person looking at the component.
    its parameter's type (`references/usage.md`). Test a playground's
    wiring (which arg feeds which input) with leptotes, through
    `story.view()`, in a build that compiles the stories
-   (`references/usage.md`).
+   (`references/usage.md`), and run the control sweep over the crate's
+   stories (`Stories::sweep_controls`), which lists each top-level
+   control whose edit did not redraw the stage (its limits are in
+   `references/usage.md`).
 
    A playground shows the component as a site configures it. Each control
    is one of the component's inputs, named the way a site writes it, and it
@@ -35,16 +38,15 @@ test. Stories are not tests. They are for a person looking at the component.
    cannot see the result, so this step ends by naming the stories to open
    and what a pass looks like in each.
 6. Test what only a browser decides (the cascade, a fetch, a navigation,
-   a control reaching the stage) with playwright-rust against a real
-   page. Two kinds of test may use the gallery's stories, each opening a
-   story by its URL:
+   layout) with playwright-rust against a real page. Two kinds of test
+   may use the gallery's stories, each opening a story by its URL:
    - One sweep over every story. It finds the stories in the gallery's
      sidebar at run time, so a new story is covered without touching the
      test, and checks that each opens and renders. A per-story
      accessibility check or screenshot comparison goes in the same loop.
    - A targeted test on a story, when the state it checks is one a person
-     would look at in that story (a playground's control changing what
-     the stage shows, say).
+     would look at in that story (a playground's control moving what
+     the stage lays out, say).
 
    A case no visitor would look at (a layer-order case, a stubbed fetch)
    goes on a static page the test serves.
@@ -60,6 +62,11 @@ test. Stories are not tests. They are for a person looking at the component.
   interactive story, and do not draw the next page in its place, which
   shows behavior the component lacks. A story of a composed page inherits
   the problem from its parts, so check those stories too.
+- **A signal read where nothing tracks it.** A `get()` in a component's
+  children runs in the component's untracked body, so the control sets
+  the signal and the stage stays as it was. A leptotes wiring test
+  renders once and passes. The control sweep lists it; the fix is
+  `{move || words.get()}`.
 - **A playground that fakes a capability.** A story that supplies a
   stand-in so a control has something to show (a highlighter the
   component does not have, so a checkbox for it changes the stage) shows

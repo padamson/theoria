@@ -53,6 +53,29 @@ fn swatch(label: Signal<String>) -> impl IntoView {
 }
 ```
 
+A `get()` in a component's children is read in that component's body,
+which Leptos runs untracked, so it never redraws, even under a closure
+around the whole view. Give it a closure of its own:
+`<Button>{move || words.get()}</Button>`. The control sweep,
+`Stories::sweep_controls()`, finds the mistake in a native test. It sets
+each control to another value in turn and lists each one whose edit did
+not redraw its story's stage:
+
+```rust
+#[cfg(feature = "stories")]
+#[test]
+fn every_control_redraws_its_story() {
+    assert_eq!(all_stories().sweep_controls(), []);
+}
+```
+
+It draws each stage as HTML, so it needs Leptos's `ssr` feature, which a
+leptotes dev-dependency turns on. A control whose value never reaches the
+HTML (a `prop:` attribute, or what an `Effect` writes) is listed even
+though the browser redraws it; put those in the expected list, each with
+a comment saying why. It does not yet edit a group, a switch, or a list.
+`skills/theoria-usage/references/usage.md` has the rest of its limits.
+
 A `theoria::Bounded` parameter is a number with optional bounds and step,
 set in the attribute (`radius = Bounded::new(0.25).min(0.0).max(1.0)`);
 with both bounds it gets a slider. A `theoria::Color` parameter is any CSS
@@ -194,6 +217,7 @@ The design terms theoria's docs use, each linked to the type that draws it.
 | story | A named preview of a component, with args a person can change ([`Story`](crates/theoria/src/lib.rs)) |
 | arg | An input to a story, which a person can change in the gallery while it shows the story ([`Arg`](crates/theoria/src/lib.rs)) |
 | playground | A story with one control for each input of its component, for trying them in any combination |
+| control sweep | A native test that sets each control of each story to another value in turn and lists each one whose edit did not redraw its story's stage ([`Stories::sweep_controls`](crates/theoria/src/sweep.rs)) |
 
 ### The gallery
 

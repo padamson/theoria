@@ -126,6 +126,14 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   derive's refusals and field kinds are tested in theoria-macros on
   `named_fields` and `field_kinds`; what a derived struct draws and feeds
   is tested on structs that derive it in `lib.rs`'s `derive_tests`.
+- **Control sweep:** `Stories::sweep_controls` (`src/sweep.rs`) runs
+  natively, so `sweep.native.tests.rs` holds all of it: a story whose
+  arg is read in a component's children is listed and the same read in
+  its own closure is not, a control read behind another is retried with
+  that one edited, and `edit` is tested per control kind. A `Memo` that
+  draws `story.view().to_html()` reruns for the reads the stage's
+  reactive closure tracks, and its value counts the runs, which is why
+  no browser is needed and why a clamped value still counts as redrawn.
 - **CLI:** `render` returns the harness's `Cargo.toml`, `src/main.rs`,
   `index.html`, and `Trunk.toml` as strings, and the tests parse the TOML
   and compare values, and query the page through `leptotes::Dom::parse`.

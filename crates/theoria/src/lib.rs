@@ -49,10 +49,12 @@ extern crate self as theoria;
 use leptos::prelude::*;
 
 mod components;
+mod sweep;
 
 #[cfg(feature = "stories")]
 pub use components::stories;
 pub use components::{Gallery, StoryNav};
+pub use sweep::Unchanged;
 /// `#[derive(StoryArg)]`, which makes a struct a `#[story]` arg (see
 /// [`StoryArg`](trait@StoryArg)).
 pub use theoria_macros::StoryArg;

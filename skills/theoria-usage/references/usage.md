@@ -126,7 +126,10 @@
   and an edit to it redraws only what reads it. A story whose parameters
   are all signals runs its body once. Read a signal in a closure (`move ||
   x.get()`); a `get()` in the body itself makes the stage rerun the body
-  as before.
+  as before. A `get()` in a component's children is read in that
+  component's body, which Leptos runs untracked, so it never redraws, even
+  under a closure around the whole view. Give it a closure of its own:
+  `<Button>{move || words.get()}</Button>`.
 - `Story::args()` returns `&[Arg]`: each `Arg` has a `name()`, the
   parameter's type as written (`ty()`, shown beside the name in the
   panel, so `Signal<f64>` reads as that), and its `control()`. Each
@@ -161,6 +164,43 @@
   under `#[cfg(any(test, feature = "stories"))]` and list theoria in
   `[dev-dependencies]` as well as the optional dependency, or run the
   tests with `--features stories` in the hook and in CI.
+- `Stories::sweep_controls()` is the control sweep. It draws each story
+  as the stage does, sets each control to another value in turn (text
+  added to, a checkbox flipped, a number moved within its bounds, the next
+  choice, another color), and returns an `Unchanged { story, arg }` for
+  each one whose edit did not redraw the stage. A control that did not is
+  tried again with each other arg edited first, so a read behind another
+  control (an `href` drawn only while `link` is on) counts. A control with
+  no other value (a choice of one) is skipped, and each arg is reset after
+  its edit. A group, a switch, and a list are not edited yet. Run it in a
+  native test over the crate's aggregator, in a build that compiles the
+  stories:
+
+  ```rust
+  #[test]
+  fn every_control_redraws_its_story() {
+      assert_eq!(all_stories().sweep_controls(), []);
+  }
+  ```
+
+  A leptotes wiring test renders once, so it shows what an arg's value
+  draws but not that an edit redraws. The sweep holds that half for every
+  top-level control at once, and needs no browser test per control. It
+  checks that an edit redraws, not what it draws, which stays the wiring
+  test's claim. Its limits, all from drawing the stage as HTML under
+  `ssr` (it panics without Leptos's `ssr` feature, which a leptotes
+  dev-dependency turns on):
+
+  - A control whose value never reaches the HTML is listed although the
+    browser redraws it: a `prop:` or `bind:` attribute, and what an
+    `Effect`, a resource, or `Suspense` writes. Put each one in the
+    expected list, with a comment saying why. The assertion then fails if
+    it starts to redraw, so the list does not go stale.
+  - A read in a keyed `<For>`'s children counts as redrawn, but the
+    browser keeps the rows whose keys did not change. A control read
+    there needs a browser test.
+  - A story that panics at the sweep's value (text that must parse, say)
+    fails the sweep with a panic naming the story and the arg.
 - `theoria.toml`, `[gallery]` table: `crate` (package name), `path` (to
   the crate, relative to the config file), `aggregator` (path of the fn
   returning `Stories`), `features` (`csr` is added), `stylesheets`, and
@@ -250,6 +290,9 @@ and here.
   while it shows the story (`Arg`).
 - **playground**: a story with one control for each input of its
   component, for trying them in any combination.
+- **control sweep**: a native test that sets each control of each story
+  to another value in turn and lists each one whose edit did not redraw
+  its story's stage (`Stories::sweep_controls`).
 
 **The gallery**
 
