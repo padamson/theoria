@@ -192,9 +192,9 @@ async fn click_story(page: &Page, name: &str) -> Result<()> {
 /// Waits two animation frames (a second at most), so what a click set off has
 /// been drawn.
 async fn settle(page: &Page) -> Result<()> {
-    page.evaluate::<(), ()>(
+    page.evaluate::<()>(
         "() => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(() => r(null))); setTimeout(() => r(null), 1000); })",
-        None,
+        (),
     )
     .await
     .context("wait two frames")
@@ -219,7 +219,7 @@ async fn choose(page: &Page, label: &str) -> Result<()> {
 /// Fails when `what` needs more width than it shows.
 async fn ensure_fits(locator: &Locator, what: &str) -> Result<()> {
     let (shown, needed): (f64, f64) = locator
-        .evaluate("el => [el.clientWidth, el.scrollWidth]", None::<()>)
+        .evaluate("el => [el.clientWidth, el.scrollWidth]", ())
         .await
         .with_context(|| format!("measure {what}"))?;
     ensure!(
@@ -239,10 +239,7 @@ async fn every_story_query(page: &Page) -> Result<Vec<String>> {
         .await
         .context("the sidebar lists a story")?;
     links
-        .evaluate_all(
-            "links => links.map(link => link.getAttribute('href'))",
-            None::<()>,
-        )
+        .evaluate_all("links => links.map(link => link.getAttribute('href'))", ())
         .await
         .context("read every story's href")
 }
@@ -331,7 +328,7 @@ async fn a_url_in_a_site_stylesheet_reaches_the_folder_copied_beside_it() -> Res
                 .context("read the probe")?;
 
         let fetched: String = page
-            .evaluate::<(), String>(
+            .evaluate::<String>(
                 r#"async () => {
                     const image = getComputedStyle(document.documentElement).backgroundImage;
                     const url = image.match(/^url\("(.*)"\)$/)?.[1];
@@ -339,7 +336,7 @@ async fn a_url_in_a_site_stylesheet_reaches_the_folder_copied_beside_it() -> Res
                     const response = await fetch(url);
                     return response.ok ? await response.text() : `${url}: ${response.status}`;
                 }"#,
-                None,
+                (),
             )
             .await
             .context("fetch what the stylesheet's url() names")?;
@@ -357,7 +354,7 @@ async fn styles(locator: &Locator, properties: &[&str]) -> Result<Vec<String>> {
         .evaluate(
             "(el, properties) => { const style = getComputedStyle(el); \
              return properties.map(p => style.getPropertyValue(p)); }",
-            Some(properties),
+            properties,
         )
         .await
         .with_context(|| format!("read {properties:?}"))
@@ -812,7 +809,7 @@ async fn a_panic_in_a_story_logs_its_message_to_the_console() -> Result<()> {
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn a_panic_is_logged_on_a_page_that_froze_error() -> Result<()> {
     with_gallery(async |page: &Page| {
-        page.evaluate::<(), ()>("() => { Object.freeze(Error); }", None)
+        page.evaluate::<()>("() => { Object.freeze(Error); }", ())
             .await
             .context("freeze Error")?;
         let error = the_error_a_panic_logs(page).await?;
@@ -1095,7 +1092,7 @@ async fn copy_puts_the_struct_args_code_on_the_clipboard() -> Result<()> {
             .await
             .context("let the page use the clipboard")?;
         select(page, "Knobs · struct").await?;
-        page.evaluate::<(), ()>("() => navigator.clipboard.writeText('-')", None)
+        page.evaluate::<()>("() => navigator.clipboard.writeText('-')", ())
             .await
             .context("put a placeholder on the clipboard")?;
         copy_card(page)
@@ -1110,9 +1107,9 @@ async fn copy_puts_the_struct_args_code_on_the_clipboard() -> Result<()> {
         // The click does not wait for the write, so read until the placeholder
         // is gone, for a second at most.
         let copied: String = page
-            .evaluate::<(), _>(
+            .evaluate(
                 "async () => { for (let i = 0; i < 50; i++) { const text = await navigator.clipboard.readText(); if (text !== '-') return text; await new Promise(r => setTimeout(r, 20)); } return '-'; }",
-                None,
+                (),
             )
             .await
             .context("read the clipboard")?;
@@ -1325,7 +1322,7 @@ async fn copy_is_as_wide_reading_copied_as_reading_copy() -> Result<()> {
 /// `[clientHeight, scrollHeight]` of what `locator` finds.
 async fn heights(locator: &Locator, what: &str) -> Result<(f64, f64)> {
     locator
-        .evaluate("el => [el.clientHeight, el.scrollHeight]", None::<()>)
+        .evaluate("el => [el.clientHeight, el.scrollHeight]", ())
         .await
         .with_context(|| format!("measure {what}"))
 }
@@ -1529,7 +1526,7 @@ async fn selecting_a_story_adds_no_history_entry() -> Result<()> {
             .await
             .context("the gallery has mounted")?;
         let history = async || -> Result<u32> {
-            page.evaluate::<(), u32>("() => history.length", None)
+            page.evaluate::<u32>("() => history.length", ())
                 .await
                 .context("read history.length")
         };
@@ -1776,7 +1773,7 @@ async fn offset_width(locator: &Locator, what: &str) -> Result<i32> {
         .await
         .with_context(|| format!("{what} is shown"))?;
     locator
-        .evaluate("el => el.offsetWidth", None::<()>)
+        .evaluate("el => el.offsetWidth", ())
         .await
         .with_context(|| format!("measure {what}"))
 }
@@ -2063,12 +2060,9 @@ async fn with_too_wide_for_the_window(
 ) -> Result<()> {
     with_gallery(async |page: &Page| {
         laid_out(&locate(page, column), column.name).await?;
-        page.evaluate::<&str, ()>(
-            "key => localStorage.setItem(key, '5000')",
-            Some(&column.key),
-        )
-        .await
-        .with_context(|| format!("store a width of 5000px for {}", column.name))?;
+        page.evaluate::<()>("key => localStorage.setItem(key, '5000')", &column.key)
+            .await
+            .with_context(|| format!("store a width of 5000px for {}", column.name))?;
         page.reload(None).await.context("reload the page")?;
         body(page).await
     })
