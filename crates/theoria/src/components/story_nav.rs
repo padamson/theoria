@@ -153,7 +153,7 @@ fn render_nodes(nodes: Vec<NavNode>, leaves: &Leaves, depth: usize) -> Vec<AnyVi
                             viewBox="0 0 12 14"
                             width="10"
                             height="11"
-                            title="Has a docs panel"
+                            title="Has a description"
                         >
                             <path
                                 d="M1 1h6l3 3v9H1z"

@@ -2,7 +2,8 @@
 //!
 //! `#[story]` turns a function whose typed parameters are the editable "args"
 //! into a `theoria::Story` carrying those args (as live controls), the captured
-//! body source (for "show code"), and the doc-comment description (for autodocs).
+//! body source, and the doc-comment description, both of which the gallery's
+//! panel shows.
 //! It is theoria's stand-in for Storybook's CSF + react-docgen, which Rust can't
 //! provide via runtime reflection.
 //!
@@ -62,8 +63,8 @@ use syn::{
 ///   the attribute starts at `Default::default()`, except a `Choice`, which
 ///   needs its list. A key that names no parameter is a compile error, and
 ///   so is a parameter called `name`.
-/// - The doc comment is the story's Markdown description, and the body's
-///   source is what the gallery's "show code" shows.
+/// - The doc comment is the story's Markdown description, which the
+///   gallery's panel shows with the body's source.
 #[proc_macro_attribute]
 pub fn story(attr: TokenStream, item: TokenStream) -> TokenStream {
     // Thin adapter to the testable `proc_macro2` core; all logic lives in

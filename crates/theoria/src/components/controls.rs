@@ -1,6 +1,6 @@
-//! The controls ("knobs") panel: a row per story arg, with its name and type
-//! over an editable widget as wide as the panel. Editing a widget writes the
-//! arg's signal. A story that takes the arg as a value runs its body again; one
+//! The controls (Storybook's "knobs"), in the gallery's panel: a row per
+//! story arg, with its name and type over an editable widget as wide as the
+//! panel. Editing a widget writes the arg's signal. A story that takes the arg as a value runs its body again; one
 //! that takes it as a `Signal` redraws only what reads it. The args come from
 //! the `#[story]` macro. The Reset button puts every arg back to its default.
 

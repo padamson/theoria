@@ -9,7 +9,7 @@ use crate::{Arg, Bounded, Choice, Color, Story, StoryArg, story};
 
 /// A **knobs** demo: edit the controls and watch the stage update live.
 ///
-/// It exercises the autodocs panel against theoria's own components:
+/// It exercises the panel against theoria's own components:
 ///
 /// - `on` toggles the flag shown on the stage.
 /// - `count` and `label` echo straight through.

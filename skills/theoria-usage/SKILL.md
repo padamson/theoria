@@ -3,7 +3,7 @@ name: theoria-usage
 description: Use when designing or building a Leptos component in a crate that has theoria stories, or when writing or reviewing theoria stories for Leptos components (`theoria::Story`, the `#[story]` attribute, a crate's `stories` feature and aggregator function), when setting up or debugging a `theoria.toml` and the `theoria serve` or `theoria build` gallery, or when deciding whether a check belongs in a story, a leptotes test, or a playwright-rust browser test.
 license: MIT OR Apache-2.0
 metadata:
-  version: "0.1.27"
+  version: "0.1.28"
 ---
 
 # theoria-usage
@@ -41,3 +41,6 @@ test to drive does not belong in the gallery.
 - [`references/components.md`](references/components.md): the steps for
   building a component with its tests and stories, and the mistakes they
   catch.
+
+The design terms (stage, panel, swatch, switch, and the rest) are defined
+in the Terms section of `references/usage.md`.

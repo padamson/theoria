@@ -17,13 +17,16 @@ pub(crate) const GALLERY_CSS: &str = include_str!("gallery.css");
 /// `localStorage` key for the selected story name.
 const SELECTED_KEY: &str = "theoria:selected-story";
 
-/// The gallery over `stories`: the sidebar, the selected story on a stage,
-/// and its docs panel.
+/// The gallery over `stories`: the sidebar of story names on the left, the
+/// stage in the middle, where the selected story is drawn, and the panel on
+/// the right, with the story's description, controls, and source.
 ///
-/// It draws its own styles. Their rules for the page are in `@layer
-/// theoria`, which [`Stories::mount`](crate::Stories::mount) declares ahead
-/// of the page's stylesheets, so that any rule of the site's for the page
-/// wins, in a layer or not. A page that mounts the gallery another way
+/// It draws its own styles. Their rules for the page are in the cascade
+/// layer `theoria` (`@layer`: a named tier of CSS rules, where a page's
+/// tiers rank in the order it first names them and a rule in none beats
+/// them all, short of `!important`), which [`Stories::mount`](crate::Stories::mount) declares
+/// ahead of the page's stylesheets, so that any rule of the site's for the
+/// page wins, in a layer or not. A page that mounts the gallery another way
 /// declares it there itself: `<style>@layer theoria;</style>`.
 #[component]
 pub fn Gallery(stories: Vec<Story>) -> impl IntoView {
@@ -178,7 +181,8 @@ impl Divider {
         Some((width, most))
     }
 
-    /// The divider, which sets the column's width by pointer or key.
+    /// The divider, the bar between the column and the stage, which sets
+    /// the column's width by pointer or key.
     fn view(self) -> impl IntoView {
         let drag = StoredValue::new(None::<Drag>);
         let end = move |_| drag.set_value(None);

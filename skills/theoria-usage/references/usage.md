@@ -4,7 +4,7 @@
   V + Send + Sync + 'static, V: IntoView`: a plain story with no args. A
   `/` in `name` nests it in the sidebar.
 - `.with_description(md: &'static str)` on a `Story` gives it a Markdown
-  description, which the docs panel shows and the sidebar marks. A
+  description, which the panel shows and the sidebar marks. A
   `#[story]` function's doc comment is its description, so this is for a
   story built with `Story::new`. The text is Markdown as written, so a
   line indented four spaces inside the literal is a code block. A second
@@ -79,7 +79,7 @@
   field's doc comment, and takes its options from its own struct: the
   outer struct's `color` does not reach into it. An `Option` of such a
   struct, as a field (`dark: Option<Palette>`) or a parameter, is the same
-  group with a switch in its head: off is `None`, and on again brings back
+  group with a switch in its heading: off is `None`, and on again brings back
   the fields as they were left. The struct needs a seed,
   `#[story_arg(seed = DARK)]` on the struct (any expression of the
   struct's type, which can name a private `const`), which is where the
@@ -213,3 +213,58 @@
   of `serve`. A workspace with no lockfile yet leaves the app's own in
   place. A crate that its workspace neither lists nor excludes is an
   error, since cargo cannot say which lockfile it builds on.
+
+## Terms
+
+The design terms theoria uses, defined in each type's rustdoc and in the
+README's Terms list. A feature that brings in a new one adds it to both
+and here.
+
+**Stories**
+
+- **component explorer**: a tool that shows a UI's components one at a
+  time, outside the app that uses them.
+- **story**: a named preview of a component, with args a person can change
+  (`Story`).
+- **arg**: an input to a story, which a person can change in the gallery
+  while it shows the story (`Arg`).
+- **playground**: a story with one control for each input of its
+  component, for trying them in any combination.
+
+**The gallery**
+
+- **gallery**: the app the CLI builds from a crate's stories: the sidebar,
+  the stage, and the panel (`Gallery`).
+- **sidebar**: the list of story names down the left of the gallery,
+  nested at each `/` in a name (`StoryNav`).
+- **stage**: the middle of the gallery, where the selected story is drawn.
+- **panel**: the column right of the stage, with the story's description,
+  its controls, and its source.
+- **divider**: the bar between the stage and the sidebar or the panel,
+  dragged or moved with the arrow keys to set that column's width.
+
+**Controls, in the panel**
+
+- **control**: the part of the panel that edits one arg: a checkbox, a box
+  to type in, a slider, a swatch, or a menu; Storybook's "knob"
+  (`ArgControl`).
+- **group**: the controls of a struct arg's fields, drawn together under
+  the arg's name (`Arg::group`).
+- **switch**: a checkbox in a group's heading that turns an optional
+  struct arg on and off (`Arg::switch`).
+- **slider**: a bar whose handle is dragged from one bound to the other
+  (`Bounded`).
+- **swatch**: a small patch filled with a color, beside the color's text
+  (`Color`).
+- **picker**: the browser's own dialog for choosing a color, which a
+  swatch opens (`Color`).
+
+**Styling**
+
+- **cascade layer**: a named tier of CSS rules (`@layer`). A page's layers
+  rank in the order it first names them, and a rule in no layer beats them
+  all, short of `!important`; the gallery's rules for the page are in the
+  lowest (`Gallery`).
+- **reset**: a stylesheet that clears the browser's default styles, such
+  as Tailwind's preflight. The panel's Reset button is another thing: it
+  puts every arg back to its default.

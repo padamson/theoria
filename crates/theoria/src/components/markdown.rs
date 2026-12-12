@@ -1,4 +1,5 @@
-//! Render a Markdown string (a story's description) to HTML for autodocs.
+//! Render a Markdown string (a story's description) to HTML for the
+//! gallery's panel.
 //! Headings, lists, emphasis, code, and links are supported; the MDX
 //! *authoring format* is not.
 //!

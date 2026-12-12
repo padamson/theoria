@@ -21,7 +21,7 @@ let story = Story::new("Buttons/Primary", || view! { <button>"Save"</button> });
 ```
 
 or with `#[story]`, where each typed parameter becomes a control (`bool`
-is a toggle, `f64` a number, `String` a text box) and the attribute sets
+is a checkbox, `f64` a number, `String` a text box) and the attribute sets
 the defaults:
 
 ```rust
@@ -35,7 +35,7 @@ fn yard(yard_w: f64, yard_d: f64) -> impl IntoView {
 }
 ```
 
-The doc comment is the story's description, which the gallery's docs panel
+The doc comment is the story's description, which the gallery's panel
 shows as Markdown. A story built by hand gets one from
 `.with_description("...")`.
 
@@ -181,6 +181,50 @@ csr = ["leptos/csr", "theoria?/csr"]   # "theoria/csr" if theoria is not optiona
 the gallery build with ``no method named `mount` ``. The app needs the
 `wasm32-unknown-unknown` target and
 [Trunk](https://trunkrs.dev).
+
+## Terms
+
+The design terms theoria's docs use, each linked to the type that draws it.
+
+### Stories
+
+| Term | Meaning |
+|---|---|
+| component explorer | A tool that shows a UI's components one at a time, outside the app that uses them ([`theoria`](crates/theoria/src/lib.rs)) |
+| story | A named preview of a component, with args a person can change ([`Story`](crates/theoria/src/lib.rs)) |
+| arg | An input to a story, which a person can change in the gallery while it shows the story ([`Arg`](crates/theoria/src/lib.rs)) |
+| playground | A story with one control for each input of its component, for trying them in any combination |
+
+### The gallery
+
+| Term | Meaning |
+|---|---|
+| gallery | The app the CLI builds from a crate's stories: the sidebar, the stage, and the panel ([`Gallery`](crates/theoria/src/components/gallery.rs)) |
+| sidebar | The list of story names down the left of the gallery, nested at each `/` in a name ([`StoryNav`](crates/theoria/src/components/story_nav.rs)) |
+| stage | The middle of the gallery, where the selected story is drawn ([`Gallery`](crates/theoria/src/components/gallery.rs)) |
+| panel | The column right of the stage, with the story's description, its controls, and its source ([`Gallery`](crates/theoria/src/components/gallery.rs)) |
+| divider | The bar between the stage and the sidebar or the panel; drag it, or move it with the arrow keys, to set that column's width ([`Gallery`](crates/theoria/src/components/gallery.rs)) |
+
+### Controls, in the panel
+
+| Term | Meaning |
+|---|---|
+| control | The part of the panel that edits one arg: a checkbox, a box to type in, a slider, a swatch, or a menu. Storybook calls it a knob ([`ArgControl`](crates/theoria/src/lib.rs)) |
+| group | The controls of a struct arg's fields, drawn together under the arg's name ([`Arg::group`](crates/theoria/src/lib.rs)) |
+| switch | A checkbox in a group's heading that turns an optional struct arg on and off ([`Arg::switch`](crates/theoria/src/lib.rs)) |
+| slider | A bar whose handle you drag from one bound to the other ([`Bounded`](crates/theoria/src/lib.rs)) |
+| swatch | A small patch filled with a color, beside the color's text ([`Color`](crates/theoria/src/lib.rs)) |
+| picker | The browser's own dialog for choosing a color, which a swatch opens ([`Color`](crates/theoria/src/lib.rs)) |
+
+### Styling
+
+| Term | Meaning |
+|---|---|
+| cascade layer | A named tier of CSS rules (`@layer`). A page's layers rank in the order it first names them, and a rule in no layer beats them all, short of `!important`; the gallery's rules for the page are in the lowest ([`Gallery`](crates/theoria/src/components/gallery.rs)) |
+| reset | A stylesheet that clears the browser's default styles, such as Tailwind's preflight. (The panel's Reset button is another thing: it puts every arg back to its default.) |
+
+A feature that brings in a new term defines it in its type's rustdoc and
+adds it here and to the skill's list.
 
 ## Agent skill
 

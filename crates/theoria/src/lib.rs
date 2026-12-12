@@ -58,8 +58,10 @@ pub use components::{Gallery, StoryNav};
 pub use theoria_macros::StoryArg;
 pub use theoria_macros::story;
 
-/// A live, editable arg ("knob") backing a control widget. Each variant holds
-/// the reactive signal the control reads/writes and the story's view reads.
+/// The control that edits an arg in the gallery's panel (Storybook's
+/// "knob"): a checkbox, a box to type in, a slider, a swatch, or a menu.
+/// Each variant holds the signal the control reads and writes and the
+/// story's view reads.
 #[derive(Clone, Copy)]
 #[non_exhaustive]
 pub enum ArgControl {
@@ -230,8 +232,8 @@ impl<T> Choice<T> {
     }
 }
 
-/// Any CSS color, as text, drawn as a swatch that opens the browser's
-/// picker beside a text field.
+/// Any CSS color, as text, drawn as a text field beside a swatch, a small
+/// patch filled with the color, which opens the browser's color picker.
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -266,8 +268,9 @@ impl std::fmt::Display for Color {
 }
 
 /// A number with optional bounds and step, drawn as a number input and,
-/// with both bounds, a slider. The value stays within the bounds and on a
-/// step, counted from the minimum.
+/// with both bounds, a slider: a bar whose handle is dragged from one bound
+/// to the other. The value stays within the bounds and on a step, counted
+/// from the minimum.
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -455,8 +458,8 @@ fn find_arg(args: &[Arg], name: &str) -> Option<Arg> {
     args.iter().find(|arg| arg.name == name).copied()
 }
 
-/// One editable arg of a story: its name, its type as the story wrote it,
-/// and its control.
+/// One arg of a story, an input to it that a person can change in the
+/// gallery: its name, its type as the story wrote it, and its control.
 #[derive(Clone, Copy)]
 pub struct Arg {
     name: &'static str,
@@ -514,8 +517,8 @@ impl Arg {
         }
     }
 
-    /// An arg over `args`, drawn as their controls under its name, whose
-    /// reset puts each of them back.
+    /// A group: an arg over `args`, drawn as their controls together under
+    /// its name, whose reset puts each of them back.
     ///
     /// ```
     /// use leptos::prelude::*;
@@ -603,8 +606,9 @@ impl Arg {
         self.control
     }
 
-    /// Whether the arg is on, for one that can be switched off: an `Option`
-    /// of a struct, which is `None` while it is off.
+    /// The arg's switch, the checkbox in its heading that turns it on and
+    /// off, for an arg that can be off: an `Option` of a struct, which is
+    /// `None` while it is off.
     #[must_use]
     pub fn switch(&self) -> Option<RwSignal<bool>> {
         self.switch
@@ -1154,7 +1158,8 @@ impl<T: __private::Plain> StoryArg for Signal<T> {
     }
 }
 
-/// One named preview in the gallery.
+/// One named preview of a component in the gallery, with args a person
+/// can change.
 pub struct Story {
     name: &'static str,
     // `Send + Sync`: Leptos 0.8's reactive closures (the stage re-renders when
@@ -1162,9 +1167,9 @@ pub struct Story {
     body: Box<dyn Fn() -> AnyView + Send + Sync>,
     /// Editable args ("knobs"), in declaration order. Empty for plain stories.
     args: Vec<Arg>,
-    /// The story body source, for "show code".
+    /// The story body source, which the gallery's panel shows.
     source: Option<&'static str>,
-    /// A Markdown description, for autodocs.
+    /// A Markdown description, for the gallery's panel.
     description: Option<&'static str>,
 }
 
@@ -1216,7 +1221,7 @@ impl Story {
         }
     }
 
-    /// Give the story a Markdown description, for the gallery's docs panel.
+    /// Give the story a Markdown description, for the gallery's panel.
     ///
     /// ```
     /// use theoria::Story;
@@ -1286,13 +1291,13 @@ impl Story {
         find_arg(&self.args, name)
     }
 
-    /// The captured body source, if any (for "show code").
+    /// The captured body source, if any, which the gallery's panel shows.
     #[must_use]
     pub fn source(&self) -> Option<&'static str> {
         self.source
     }
 
-    /// The Markdown description, if any (for autodocs).
+    /// The Markdown description, if any, for the gallery's panel.
     #[must_use]
     pub fn description(&self) -> Option<&'static str> {
         self.description
@@ -1316,7 +1321,7 @@ impl Story {
 pub struct Stories(Vec<Story>);
 
 impl Stories {
-    /// The gallery (sidebar, stage, and docs panel) over these stories.
+    /// The gallery (sidebar, stage, and panel) over these stories.
     pub fn gallery(self) -> impl IntoView {
         view! { <Gallery stories=self.0 /> }
     }

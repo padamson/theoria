@@ -35,7 +35,7 @@ let code = \"a block\";
 The last paragraph.
 ";
 
-/// Every kind of block a description can hold. The docs panel draws them in
+/// Every kind of block a description can hold. The panel draws them in
 /// the gallery's font; pick another to see them under it.
 #[story(
     name = "Markdown · every block",

@@ -19,7 +19,9 @@ Three published crates and one test crate:
 The plan and the backlog are in `crates/theoria/docs/PLAN.md` and
 `crates/theoria/docs/stories/`. A story or slice is built when a consumer
 needs it, not before. theoria's components are tested with leptotes, never
-by previewing theoria inside theoria.
+by previewing theoria inside theoria. Each design term a feature brings in
+(stage, swatch, switch) is defined in its type's rustdoc, in the README's
+Terms list, and in the shipped skill's.
 
 ## Development
 
