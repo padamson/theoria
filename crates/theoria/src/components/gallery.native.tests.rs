@@ -65,6 +65,7 @@ struct Pair {
     build = crate::Choice::new(["a", "b"]),
     pair = Pair::default(),
     extra = Some(Pair::default()),
+    pairs = vec![Pair::default()],
 )]
 fn every_control(
     on: bool,
@@ -75,8 +76,10 @@ fn every_control(
     build: crate::Choice<&'static str>,
     pair: Pair,
     extra: Option<Pair>,
+    pairs: Vec<Pair>,
 ) -> impl IntoView {
-    let shown = format!("{on} {count} {label} {radius:?} {ink:?} {build:?} {pair:?} {extra:?}");
+    let shown =
+        format!("{on} {count} {label} {radius:?} {ink:?} {build:?} {pair:?} {extra:?} {pairs:?}");
     view! { <p>{shown}</p> }
 }
 
@@ -90,7 +93,7 @@ fn has_rule(class: &str) -> bool {
 }
 
 /// Classes the gallery draws for tests and sites to select by, not to style.
-const HOOKS: [&str; 1] = ["theoria-group"];
+const HOOKS: [&str; 2] = ["theoria-group", "control-items"];
 
 #[test]
 fn every_class_the_gallery_draws_has_a_rule() {

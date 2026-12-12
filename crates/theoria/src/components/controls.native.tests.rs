@@ -563,3 +563,94 @@ fn a_struct_args_copy_button_reads_copy() {
     let dom = panel_of(sized());
     assert_eq!(dom.find("button.control-copy").text(), "Copy", "{dom}");
 }
+
+#[story(edges = vec![Edge { depth: 1.0 }, Edge { depth: 2.0 }])]
+fn edges(edges: Vec<Edge>) -> impl IntoView {
+    view! { <p>{edges.len()}</p> }
+}
+
+#[story]
+fn no_edges(edges: Vec<Edge>) -> impl IntoView {
+    view! { <p>{edges.len()}</p> }
+}
+
+#[test]
+fn an_empty_list_draws_no_items() {
+    let dom = panel_of(no_edges());
+    assert_eq!(dom.count(".control-items > [role=group]"), 0, "{dom}");
+}
+
+#[test]
+fn an_empty_list_draws_its_add_button() {
+    let dom = panel_of(no_edges());
+    assert_eq!(
+        dom.attrs("button.control-add", "aria-label"),
+        [Some("Add to edges")],
+        "{dom}"
+    );
+}
+
+#[test]
+fn a_list_is_labelled_by_its_name() {
+    let dom = panel_of(edges());
+    assert_eq!(
+        dom.find(".theoria-controls > [role=group]")
+            .attr("aria-label"),
+        Some("edges"),
+        "{dom}"
+    );
+}
+
+#[test]
+fn a_list_draws_a_group_per_item_named_by_its_place() {
+    let dom = panel_of(edges());
+    assert_eq!(
+        dom.find("[role=group][aria-label=edges]")
+            .attrs(".control-items > [role=group]", "aria-label"),
+        [Some("edges[0]"), Some("edges[1]")],
+        "{dom}"
+    );
+}
+
+#[test]
+fn each_items_group_draws_its_fields() {
+    let dom = panel_of(edges());
+    assert_eq!(
+        dom.find("[role=group][aria-label='edges[1]']")
+            .find("input")
+            .attr("value"),
+        Some("2"),
+        "{dom}"
+    );
+}
+
+#[test]
+fn each_item_has_a_remove_button_named_for_it() {
+    let dom = panel_of(edges());
+    assert_eq!(
+        dom.attrs("button.control-remove", "aria-label"),
+        [Some("Remove edges[0]"), Some("Remove edges[1]")],
+        "{dom}"
+    );
+}
+
+#[test]
+fn a_list_has_one_add_button_named_for_it() {
+    let dom = panel_of(edges());
+    assert_eq!(
+        dom.attrs("button.control-add", "aria-label"),
+        [Some("Add to edges")],
+        "{dom}"
+    );
+}
+
+#[test]
+fn a_list_arg_shows_its_value_as_pretty_debug_writes_it() {
+    let dom = panel_of(edges());
+    assert_eq!(
+        dom.find("[role=group][aria-label=edges] > .control-code code")
+            .text_content(),
+        "[\n    Edge {\n        depth: 1.0,\n    },\n    Edge {\n        depth: 2.0,\n    },\n]",
+        "{dom}"
+    );
+}

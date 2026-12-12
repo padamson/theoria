@@ -569,6 +569,7 @@ fn field_kinds(
 
 fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let ident = &input.ident;
+    let label = ident.to_string();
     let fields = named_fields(input)?;
     let kinds = field_kinds(input, fields)?;
     let seeded = options(&input.attrs, None)?.seed.map(|seed| {
@@ -643,7 +644,9 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         impl theoria::__private::Sealed for #ident {}
 
         #[automatically_derived]
-        impl theoria::__private::Struct for #ident {}
+        impl theoria::__private::Struct for #ident {
+            const LABEL: &'static str = #label;
+        }
 
         #seeded
 

@@ -14,7 +14,8 @@
   ...) -> impl IntoView`: generates `pub fn x() -> Story` with one control
   per parameter. It is `pub` whatever the function's visibility, and the
   function's attributes other than its doc comment are dropped. `T` is `bool`, `f64`, `String`, `Bounded`, `Color`,
-  `Choice<V>`, or a struct that derives `StoryArg` (or an `Option` of one),
+  `Choice<V>`, or a struct that derives `StoryArg` (or an `Option` or a
+  `Vec` of one),
   or `Signal<T>` over
   one of them (the types that implement `theoria::StoryArg`; implement it
   only with the derive);
@@ -91,11 +92,23 @@
   `#[story_arg(seed = DARK)]` on the struct (any expression of the
   struct's type, which can name a private `const`), which is where the
   fields start when the arg starts at `None`; it needs no `Default`.
-  Without a seed the arg does not compile ("`Option<Palette>` needs a
-  seed for its fields"), and an `Option` of anything else has no control
-  ("`Option<u32>` has no control"). The switch is the arg's `switch()`, an
-  `RwSignal<bool>` (`None` for an arg that has none), and a reset puts it
-  back with the fields.
+  Without a seed the arg does not compile ("an `Option` or a `Vec` of
+  `Palette` needs a seed for its fields"), and an `Option` of anything
+  else has no control ("an `Option` or a `Vec` of `u32` has no control").
+  The switch is the arg's `switch()`, an `RwSignal<bool>` (`None` for an
+  arg that has none), and a reset puts it back with the fields.
+  A `Vec` of such a struct, as a field (`tabs: Vec<Tab>`) or a parameter,
+  with its default a `vec![..]` in the attribute (empty without one), is a
+  list: a group of the struct's fields per item, named by its place
+  (`tabs[0]`), each with a Remove button (named `Remove tabs[0]`), and an
+  Add button (named `Add to tabs`) that appends an item at the struct's
+  seed, which the struct needs here too. A reset puts back the items the
+  list started with, at their start values. A list's code is the list as
+  `{:#?}` writes it; its items show none of their own. Its control is
+  `ArgControl::List(list)`: `list.items()` gives each item's group arg,
+  and `list.add()` and `list.remove(index)` do what the buttons do. A
+  `Vec` of anything else has no control; a list of leaves (`Vec<String>`)
+  keeps its length fixed as one arg per item.
   A field of any other type is a compile error at the field ("a field of
   type `u32` has no control"), and so is `color` on a field that is not a
   `&'static str`. An edited `&'static str` is leaked once per distinct
@@ -259,6 +272,9 @@ and here.
   the arg's name (`Arg::group`).
 - **switch**: a checkbox in a group's heading that turns an optional
   struct arg on and off (`Arg::switch`).
+- **list**: the controls of a `Vec` arg: a group per item, named by its
+  place, each with a Remove button, and an Add button after them
+  (`ListControl`).
 - **slider**: a bar whose handle is dragged from one bound to the other
   (`Bounded`).
 - **swatch**: a small patch filled with a color, beside the color's text

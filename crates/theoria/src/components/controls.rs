@@ -7,7 +7,7 @@
 use leptos::prelude::*;
 
 use super::Markdown;
-use crate::{Arg, ArgControl, Bounded, ChoiceControl, Color};
+use crate::{Arg, ArgControl, Bounded, ChoiceControl, Color, ListControl};
 
 /// A number input's starting `value`: the arg, or none for one that is not
 /// finite, since the input rejects `NaN` and `inf` and would log a warning.
@@ -249,15 +249,33 @@ pub fn Controls(args: Vec<Arg>) -> impl IntoView {
 }
 
 fn row(arg: Arg) -> AnyView {
+    item_row(arg, None)
+}
+
+/// The arg's row, with a Remove button in its head for an item of a list.
+fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
     let (name, ty, control, switch) = (arg.name(), arg.ty(), arg.control(), arg.switch());
-    let group = matches!(control, ArgControl::Group(_));
+    let group = matches!(control, ArgControl::Group(_) | ArgControl::List(_));
     let body = move || match control {
         ArgControl::Group(group) => {
             let rows = group.args().into_iter().map(row).collect::<Vec<_>>();
             view! { <div class="control-fields">{rows}</div> }.into_any()
         }
+        ArgControl::List(list) => list_body(name, list).into_any(),
         control => view! { <div class="control-input">{widget(name, control)}</div> }.into_any(),
     };
+    let remove = remove.map(|remove| {
+        view! {
+            <button
+                type="button"
+                class="control-remove"
+                aria-label=format!("Remove {name}")
+                on:click=move |_| remove.run(())
+            >
+                "Remove"
+            </button>
+        }
+    });
     let (head, body) = match switch {
         Some(on) => (
             view! {
@@ -279,6 +297,7 @@ fn row(arg: Arg) -> AnyView {
             <div class="control-head">
                 {head}
                 <code class="control-type">{ty}</code>
+                {remove}
             </div>
             {arg.description().map(|text| view! {
                 <div class="control-description"><Markdown text=text /></div>
@@ -288,6 +307,33 @@ fn row(arg: Arg) -> AnyView {
         </div>
     }
     .into_any()
+}
+
+/// A list's items, each a group with a Remove button, and an Add button.
+fn list_body(name: &'static str, list: ListControl) -> impl IntoView {
+    // A number box is written only when it is drawn, so a reset of an item
+    // draws the items again, as `Controls` does for its rows.
+    let items = move || {
+        list.items()
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                item.track_reset();
+                item_row(item, Some(Callback::new(move |()| list.remove(index))))
+            })
+            .collect::<Vec<_>>()
+    };
+    view! {
+        <div class="control-fields control-items">{items}</div>
+        <button
+            type="button"
+            class="control-add"
+            aria-label=format!("Add to {name}")
+            on:click=move |_| list.add()
+        >
+            "Add"
+        </button>
+    }
 }
 
 /// The arg's value as code, with a button that copies it, and reads whether
@@ -375,6 +421,8 @@ fn widget(name: &'static str, control: ArgControl) -> AnyView {
         ArgControl::Bounded(s) => bounded_widget(name, s).into_any(),
         ArgControl::Color(s) => color_widget(name, s).into_any(),
         ArgControl::Choice(choice) => choice_widget(name, choice).into_any(),
-        ArgControl::Group(_) => unreachable!("`row` draws a group's args"),
+        ArgControl::Group(_) | ArgControl::List(_) => {
+            unreachable!("`row` draws a group's args and a list's items")
+        }
     }
 }

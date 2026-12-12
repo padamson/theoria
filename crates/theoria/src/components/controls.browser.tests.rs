@@ -6,7 +6,7 @@ use leptotes::browser::{Page, mount};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 use super::Controls;
-use crate::{Arg, Bounded, Choice, Color, StoryArg, story};
+use crate::{Arg, Bounded, Choice, Color, Story, StoryArg, story};
 
 /// The page `view_fn` draws, once its first render has landed. tachys
 /// writes a `prop:value` in a microtask after the mount, which would
@@ -456,6 +456,139 @@ async fn an_edit_to_a_field_rewrites_the_struct_args_code() {
     assert_eq!(
         page.find(CARD_CODE).text_content(),
         before.replace(r#""Patio""#, r#""Porch""#),
+        "{page}"
+    );
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Tab { label: "New", width: 1.0 })]
+struct Tab {
+    label: &'static str,
+    width: f64,
+}
+
+/// Shows each tab's label it gets, one per element, under a title.
+#[story(
+    tabs = vec![Tab { label: "Rust", width: 2.0 }, Tab { label: "TOML", width: 3.0 }],
+    title = "Code",
+)]
+fn tabs(tabs: Signal<Vec<Tab>>, title: Signal<String>) -> impl IntoView {
+    view! {
+        <h2>{move || title.get()}</h2>
+        <ul class="stage">
+            {move || {
+                tabs.get()
+                    .into_iter()
+                    .map(|tab| view! { <li>{tab.label}</li> })
+                    .collect::<Vec<_>>()
+            }}
+        </ul>
+    }
+}
+
+/// `story` beside its controls.
+async fn story_panel(story: Story) -> Page {
+    settled(move || {
+        let args = story.args().to_vec();
+        view! {
+            {story.view()}
+            <Controls args=args />
+        }
+    })
+    .await
+}
+
+/// The label box of the tab at `index`.
+fn tab_label(index: usize) -> String {
+    format!(r#"[role=group][aria-label="tabs[{index}]"] input[aria-label="label"]"#)
+}
+
+#[wasm_bindgen_test]
+async fn an_added_item_outlives_the_panel_drawing_its_rows_again() {
+    let story = tabs();
+    let title = story.arg("title").unwrap();
+    let page = story_panel(story).await;
+    page.find("button.control-add").click().await;
+    page.find(&tab_label(2)).type_text("YAML").await;
+
+    // A reset of an arg beside the list draws the panel's rows again.
+    title.reset();
+    leptos::task::tick().await;
+
+    assert_eq!(page.texts(".stage li"), ["Rust", "TOML", "YAML"], "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_lists_reset_shows_the_default_in_an_items_number_box_typed_in() {
+    let story = tabs();
+    let tabs = story.arg("tabs").unwrap();
+    let page = story_panel(story).await;
+    let width = r#"[role=group][aria-label="tabs[0]"] input[aria-label="width"]"#;
+    page.find(width).type_text("7").await;
+
+    tabs.reset();
+    leptos::task::tick().await;
+
+    assert_eq!(page.find(width).value(), "2", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn clicking_add_gives_the_story_an_item_at_the_seed() {
+    let page = story_panel(tabs()).await;
+
+    page.find("button.control-add").click().await;
+
+    assert_eq!(page.texts(".stage li"), ["Rust", "TOML", "New"], "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn clicking_an_items_remove_takes_it_from_the_story() {
+    let page = story_panel(tabs()).await;
+
+    page.find(r#"button[aria-label="Remove tabs[1]"]"#)
+        .click()
+        .await;
+
+    assert_eq!(page.texts(".stage li"), ["Rust"], "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_field_typed_into_in_an_added_item_reaches_the_story() {
+    let page = story_panel(tabs()).await;
+    page.find("button.control-add").click().await;
+
+    page.find(&tab_label(2)).type_text("YAML").await;
+
+    assert_eq!(page.texts(".stage li"), ["Rust", "TOML", "YAML"], "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn an_item_moved_up_by_a_remove_keeps_its_value_in_its_box() {
+    let page = story_panel(tabs()).await;
+
+    page.find(r#"button[aria-label="Remove tabs[0]"]"#)
+        .click()
+        .await;
+
+    assert_eq!(page.find(&tab_label(0)).value(), "TOML", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn reset_draws_the_start_items_again_at_their_start_values() {
+    let page = story_panel(tabs()).await;
+    page.find(r#"button[aria-label="Remove tabs[0]"]"#)
+        .click()
+        .await;
+    page.find("button.control-add").click().await;
+
+    page.find(".theoria-reset").click().await;
+
+    assert_eq!(
+        [
+            page.find(&tab_label(0)).value(),
+            page.find(&tab_label(1)).value()
+        ],
+        ["Rust", "TOML"],
         "{page}"
     );
 }

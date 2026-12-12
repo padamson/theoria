@@ -81,6 +81,10 @@ pub enum ArgControl {
     /// A struct that derives [`StoryArg`](trait@StoryArg), drawn as one
     /// control per field under the arg's name.
     Group(GroupControl),
+    /// A `Vec` of a struct that derives [`StoryArg`](trait@StoryArg), drawn
+    /// as a list: one group per item, each with a Remove button, and an Add
+    /// button after them.
+    List(ListControl),
 }
 
 /// The args of a group, such as one per field of a struct that derives
@@ -101,6 +105,35 @@ impl GroupControl {
     #[must_use]
     pub fn arg(&self, name: &str) -> Option<Arg> {
         self.args.with_value(|args| find_arg(args, name))
+    }
+}
+
+/// A list's items and the buttons that add and remove them, whatever the
+/// `Vec`'s item type. A list is the controls of a `Vec` arg: one group per
+/// item, named by its place (`tabs[0]`).
+#[derive(Clone, Copy)]
+pub struct ListControl {
+    items: Signal<Vec<Arg>>,
+    add: Callback<()>,
+    remove: Callback<usize>,
+}
+
+impl ListControl {
+    /// One group per item, in order, each named by its place (`tabs[0]`),
+    /// tracked like a signal's `get`.
+    #[must_use]
+    pub fn items(&self) -> Vec<Arg> {
+        self.items.get()
+    }
+
+    /// Append an item at the struct's seed.
+    pub fn add(&self) {
+        self.add.run(());
+    }
+
+    /// Take out the item at `index`. An index past the last item is ignored.
+    pub fn remove(&self, index: usize) {
+        self.remove.run(index);
     }
 }
 
@@ -509,7 +542,7 @@ pub struct Arg {
     ty: &'static str,
     control: ArgControl,
     reset: Callback<()>,
-    /// `None` for a group, whose args each have their own.
+    /// `None` for a group or a list, whose args each have their own.
     resets: Option<Trigger>,
     description: Option<&'static str>,
     switch: Option<RwSignal<bool>>,
@@ -595,10 +628,20 @@ impl Arg {
         let reset = Callback::new(move |()| {
             args.with_value(|args| args.iter().for_each(Arg::reset));
         });
+        Self::of_args(name, ty, ArgControl::Group(GroupControl { args }), reset)
+    }
+
+    /// An arg over other args, which `reset` puts back.
+    fn of_args(
+        name: &'static str,
+        ty: &'static str,
+        control: ArgControl,
+        reset: Callback<()>,
+    ) -> Self {
         Self {
             name,
             ty,
-            control: ArgControl::Group(GroupControl { args }),
+            control,
             reset,
             resets: None,
             description: None,
@@ -720,7 +763,7 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "`Signal<{Self}>` cannot be a #[story] arg",
         label = "no control for a signal of this type",
-        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` of one with a seed"
+        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` or a `Vec` of one with a seed"
     )]
     pub trait Plain: super::StoryArg<Value = Self> + Clone + Send + Sync + 'static {
         /// The arg's value, read from its controls, and the arg.
@@ -745,7 +788,7 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "a field of type `{Self}` has no control",
         label = "no control for this field's type",
-        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` of one with a seed; `#[story_arg(skip)]` keeps its value"
+        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` or a `Vec` of one with a seed; `#[story_arg(skip)]` keeps its value"
     )]
     pub trait Field: Sized + Send + Sync + 'static {
         fn field(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg);
@@ -850,21 +893,26 @@ pub mod __private {
         (value, Arg::group(name, ty, args).showing(value))
     }
 
-    /// A struct that derives `StoryArg`, which an `Option` can hold, and
-    /// whose value the panel shows as `{:#?}` writes it.
+    /// A struct that derives `StoryArg`, which an `Option` or a `Vec` can
+    /// hold, and whose value the panel shows as `{:#?}` writes it.
     #[diagnostic::on_unimplemented(
-        message = "`Option<{Self}>` has no control",
+        message = "an `Option` or a `Vec` of `{Self}` has no control",
         label = "not a struct that derives StoryArg",
-        note = "an `Option` arg or field holds a struct that derives StoryArg"
+        note = "an `Option` or a `Vec` arg or field holds a struct that derives StoryArg"
     )]
-    pub trait Struct: std::fmt::Debug {}
+    pub trait Struct: std::fmt::Debug {
+        /// The struct's name, which each item of a list of it shows as its
+        /// type.
+        const LABEL: &'static str;
+    }
 
     /// A struct with `#[story_arg(seed = ...)]`, which an `Option` of it
-    /// starts its fields at when it starts at `None`.
+    /// starts its fields at when it starts at `None`, and a `Vec` of it
+    /// starts an item it adds at.
     #[diagnostic::on_unimplemented(
-        message = "`Option<{Self}>` needs a seed for its fields",
+        message = "an `Option` or a `Vec` of `{Self}` needs a seed for its fields",
         label = "`{Self}` has no seed",
-        note = "give the struct #[story_arg(seed = ...)], where an `Option` of it starts its fields when it starts at `None`"
+        note = "give the struct #[story_arg(seed = ...)], where an `Option` of it starts its fields when it starts at `None`, and a list starts an item it adds"
     )]
     pub trait Seeded: Sized {
         fn seed() -> Self;
@@ -890,7 +938,7 @@ pub mod __private {
 
 /// A type a `#[story]` parameter can have: `bool`, `f64`, `String`,
 /// [`Bounded`], [`Color`], [`Choice`], a struct that derives `StoryArg`, an
-/// `Option` of such a struct, or a `Signal` of one, which hands the body the arg's signal, not its value.
+/// `Option` or a `Vec` of such a struct, or a `Signal` of one, which hands the body the arg's signal, not its value.
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -1003,6 +1051,56 @@ pub mod __private {
 /// }
 /// ```
 ///
+/// A `Vec` of such a struct, as a field or a parameter, is a list: a group
+/// of its fields per item, named by its place (`tabs[0]`), each with a
+/// Remove button, and an Add button that appends an item at the struct's
+/// seed. A reset puts back the items the list started with.
+///
+/// ```
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// #[story_arg(seed = Tab { label: "New", code: "" })]
+/// struct Tab {
+///     label: &'static str,
+///     code: &'static str,
+/// }
+///
+/// #[story(tabs = vec![Tab { label: "Rust", code: "fn main() {}" }])]
+/// fn code_tabs(tabs: Signal<Vec<Tab>>) -> impl IntoView {
+///     view! { <p>{move || tabs.get().len()}</p> }
+/// }
+/// ```
+///
+/// A `Vec` of a struct with no seed does not compile, and a `Vec` of
+/// anything else has no control:
+///
+/// ```compile_fail,E0277
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// struct Tab {
+///     label: String,
+/// }
+///
+/// #[story]
+/// fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
+///     view! { <p>{tabs.len()}</p> }
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use leptos::prelude::*;
+/// use theoria::story;
+///
+/// #[story]
+/// fn widths(widths: Vec<f64>) -> impl IntoView {
+///     view! { <p>{widths.len()}</p> }
+/// }
+/// ```
+///
 /// ```
 /// use leptos::prelude::*;
 /// use theoria::{StoryArg, story};
@@ -1076,7 +1174,7 @@ pub mod __private {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be a #[story] arg",
     label = "no control for this type",
-    note = "a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, an `Option` of one with a seed, or a `Signal` of one (not an `RwSignal`)"
+    note = "a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, an `Option` or a `Vec` of one with a seed, or a `Signal` of one (not an `RwSignal`)"
 )]
 pub trait StoryArg: Sized + __private::Sealed {
     /// What the arg's control edits.
@@ -1182,6 +1280,75 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Pla
 }
 
 impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for Option<T> {
+    type Value = Self;
+    type Init = Self;
+
+    fn bind(signal: Signal<Self>) -> Self {
+        signal.get()
+    }
+}
+
+impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Sealed for Vec<T> {}
+
+impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Plain for Vec<T> {
+    fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
+        // A click runs under the panel's owner, which a redraw disposes, so
+        // an item is made under one the list keeps.
+        let owner = Owner::new();
+        let item = move |value: T| owner.with(|| __private::Field::field(name, T::LABEL, value));
+        let first: Vec<_> = start.into_iter().map(&item).collect();
+        let items = RwSignal::new(first.clone());
+        let value = Signal::derive(move || {
+            items.with(|items| items.iter().map(|(value, _)| value.get()).collect())
+        });
+        let control = ListControl {
+            items: Signal::derive(move || {
+                items.with(|items| {
+                    items
+                        .iter()
+                        .enumerate()
+                        .map(|(index, (_, arg))| Arg {
+                            name: __private::intern(&format!("{name}[{index}]")),
+                            ..*arg
+                        })
+                        .collect()
+                })
+            }),
+            add: Callback::new(move |()| {
+                let next = item(T::seed());
+                items.update(|items| items.push(next));
+            }),
+            remove: Callback::new(move |index: usize| {
+                items.maybe_update(|items| {
+                    let there = index < items.len();
+                    if there {
+                        items.remove(index);
+                    }
+                    there
+                });
+            }),
+        };
+        let reset = Callback::new(move |()| {
+            items.maybe_update(|items| {
+                let edited = items
+                    .iter()
+                    .map(|(now, _)| now)
+                    .ne(first.iter().map(|(was, _)| was));
+                if edited {
+                    items.clone_from(&first);
+                }
+                edited
+            });
+            for (_, arg) in &first {
+                arg.reset();
+            }
+        });
+        let arg = Arg::of_args(name, ty, ArgControl::List(control), reset);
+        (value, arg.showing(value))
+    }
+}
+
+impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for Vec<T> {
     type Value = Self;
     type Init = Self;
 
@@ -3269,6 +3436,309 @@ mod derive_tests {
                 code(&glowing_from_the_start(), "glow"),
                 "Some(\n    Shade {\n        ink: \"#243832\",\n        depth: 2.0,\n    },\n)"
             );
+        });
+    }
+}
+
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod list_tests {
+    use super::*;
+
+    #[derive(Clone, Debug, StoryArg)]
+    #[story_arg(seed = Tab { label: "New", width: 1.0 })]
+    struct Tab {
+        label: &'static str,
+        width: f64,
+    }
+
+    #[story(tabs = vec![Tab { label: "Rust", width: 2.0 }, Tab { label: "TOML", width: 3.0 }])]
+    fn tabs(tabs: Signal<Vec<Tab>>) -> impl IntoView {
+        view! {
+            <ul>
+                {move || {
+                    tabs.get()
+                        .into_iter()
+                        .map(|tab| view! { <li data-width=tab.width>{tab.label}</li> })
+                        .collect_view()
+                }}
+            </ul>
+        }
+    }
+
+    fn list(story: &Story) -> ListControl {
+        let ArgControl::List(list) = story.arg("tabs").expect("the arg").control() else {
+            panic!("`tabs` did not get the list control");
+        };
+        list
+    }
+
+    #[test]
+    fn adding_an_item_gives_the_story_one_more_at_the_seed() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            list(&story).add();
+            story.view()
+        });
+        assert_eq!(dom.texts("li"), ["Rust", "TOML", "New"], "{dom}");
+    }
+
+    #[test]
+    fn a_list_arg_gives_the_story_its_start_items() {
+        let dom = leptotes::dom(|| tabs().view());
+        assert_eq!(dom.texts("li"), ["Rust", "TOML"], "{dom}");
+    }
+
+    #[story]
+    fn no_tabs(tabs: Vec<Tab>) -> impl IntoView {
+        view! { <p>{tabs.len()}</p> }
+    }
+
+    #[test]
+    fn a_list_arg_with_no_default_starts_empty() {
+        let dom = leptotes::dom(|| no_tabs().view());
+        assert_eq!(dom.find("p").text(), "0", "{dom}");
+    }
+
+    #[test]
+    fn removing_an_item_takes_it_out_of_the_story() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            list(&story).remove(0);
+            story.view()
+        });
+        assert_eq!(dom.texts("li"), ["TOML"], "{dom}");
+    }
+
+    #[test]
+    fn removing_past_the_last_item_changes_nothing() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            list(&story).remove(2);
+            story.view()
+        });
+        assert_eq!(dom.texts("li"), ["Rust", "TOML"], "{dom}");
+    }
+
+    /// The field called `name` of the list's item at `index`.
+    fn item_field(story: &Story, index: usize, name: &str) -> ArgControl {
+        let item = list(story).items()[index];
+        let ArgControl::Group(fields) = item.control() else {
+            panic!("item {index} is not a group");
+        };
+        fields.arg(name).expect("the field").control()
+    }
+
+    fn width(story: &Story, index: usize) -> RwSignal<f64> {
+        let ArgControl::Num(width) = item_field(story, index, "width") else {
+            panic!("`width` did not get the number control");
+        };
+        width
+    }
+
+    #[test]
+    fn an_edit_to_an_items_field_reaches_the_story() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            width(&story, 1).set(5.0);
+            story.view()
+        });
+        assert_eq!(
+            dom.attrs("li", "data-width"),
+            [Some("2"), Some("5")],
+            "{dom}"
+        );
+    }
+
+    #[test]
+    fn an_added_item_has_controls_of_its_own() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            list(&story).add();
+            width(&story, 2).set(5.0);
+            story.view()
+        });
+        assert_eq!(
+            dom.attrs("li", "data-width"),
+            [Some("2"), Some("3"), Some("5")],
+            "{dom}"
+        );
+    }
+
+    fn names(story: &Story) -> Vec<&'static str> {
+        list(story).items().iter().map(Arg::name).collect()
+    }
+
+    #[test]
+    fn each_item_is_named_by_its_place() {
+        Owner::new().with(|| assert_eq!(names(&tabs()), ["tabs[0]", "tabs[1]"]));
+    }
+
+    #[test]
+    fn an_item_after_one_removed_is_named_by_its_new_place() {
+        Owner::new().with(|| {
+            let story = tabs();
+            list(&story).remove(0);
+            assert_eq!(names(&story), ["tabs[0]"]);
+        });
+    }
+
+    #[test]
+    fn each_items_type_is_the_struct() {
+        Owner::new().with(|| {
+            let types: Vec<_> = list(&tabs()).items().iter().map(Arg::ty).collect();
+            assert_eq!(types, ["Tab", "Tab"]);
+        });
+    }
+
+    #[test]
+    fn reset_puts_back_the_start_items_at_their_start_values() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            width(&story, 0).set(5.0);
+            list(&story).remove(1);
+            list(&story).add();
+            story.arg("tabs").unwrap().reset();
+            story.view()
+        });
+        assert_eq!(
+            dom.attrs("li", "data-width"),
+            [Some("2"), Some("3")],
+            "{dom}"
+        );
+    }
+
+    #[test]
+    fn reset_after_an_add_takes_the_added_item_out() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            list(&story).add();
+            story.arg("tabs").unwrap().reset();
+            story.view()
+        });
+        assert_eq!(dom.texts("li"), ["Rust", "TOML"], "{dom}");
+    }
+
+    #[test]
+    fn reset_after_every_item_is_replaced_puts_the_start_items_back() {
+        let dom = leptotes::dom(|| {
+            let story = tabs();
+            let tabs = list(&story);
+            tabs.remove(0);
+            tabs.remove(0);
+            tabs.add();
+            tabs.add();
+            story.arg("tabs").unwrap().reset();
+            story.view()
+        });
+        assert_eq!(dom.texts("li"), ["Rust", "TOML"], "{dom}");
+    }
+
+    /// How many times a reader of `count` runs, once before `act` and once
+    /// after.
+    fn runs(count: impl Fn() + Send + Sync + 'static, act: impl FnOnce()) -> usize {
+        let runs = StoredValue::new(0);
+        let reader = Memo::new(move |_| {
+            count();
+            runs.update_value(|n| *n += 1);
+        });
+        reader.get();
+        act();
+        reader.get();
+        runs.get_value()
+    }
+
+    #[test]
+    fn a_reset_of_an_unedited_list_writes_nothing() {
+        Owner::new().with(|| {
+            let story = tabs();
+            let tabs = list(&story);
+            let arg = story.arg("tabs").unwrap();
+            assert_eq!(runs(move || drop(tabs.items()), || arg.reset()), 1);
+        });
+    }
+
+    #[test]
+    fn an_add_redraws_what_reads_the_lists_items() {
+        Owner::new().with(|| {
+            let tabs = list(&tabs());
+            assert_eq!(runs(move || drop(tabs.items()), || tabs.add()), 2);
+        });
+    }
+
+    #[story(tabs = vec![Tab { label: "Rust", width: 2.0 }])]
+    fn tab_count(tabs: Vec<Tab>) -> impl IntoView {
+        view! { <p>{tabs.len()}</p> }
+    }
+
+    #[test]
+    fn a_list_parameter_taken_as_a_value_gets_its_items() {
+        let dom = leptotes::dom(|| tab_count().view());
+        assert_eq!(dom.find("p").text(), "1", "{dom}");
+    }
+
+    #[test]
+    fn a_list_args_code_is_the_list_as_pretty_debug_writes_it() {
+        Owner::new().with(|| {
+            let story = no_tabs();
+            list(&story).add();
+            let code = story.arg("tabs").unwrap().code().expect("code");
+            assert_eq!(
+                code.get_untracked(),
+                "[\n    Tab {\n        label: \"New\",\n        width: 1.0,\n    },\n]"
+            );
+        });
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Bar {
+        tabs: Vec<Tab>,
+    }
+
+    #[story(bar = Bar { tabs: vec![Tab { label: "Rust", width: 2.0 }] })]
+    fn bar(bar: Signal<Bar>) -> impl IntoView {
+        view! { <p>{move || bar.get().tabs.len()}</p> }
+    }
+
+    fn bar_tabs(story: &Story) -> Arg {
+        let ArgControl::Group(fields) = story.arg("bar").unwrap().control() else {
+            panic!("`bar` is not a group");
+        };
+        fields.arg("tabs").expect("the field")
+    }
+
+    #[test]
+    fn adding_to_a_list_field_reaches_the_story() {
+        let dom = leptotes::dom(|| {
+            let story = bar();
+            let ArgControl::List(tabs) = bar_tabs(&story).control() else {
+                panic!("`tabs` did not get the list control");
+            };
+            tabs.add();
+            story.view()
+        });
+        assert_eq!(dom.find("p").text(), "2", "{dom}");
+    }
+
+    #[test]
+    fn an_item_shows_no_code() {
+        Owner::new().with(|| {
+            let story = tabs();
+            list(&story).add();
+            let shown: Vec<_> = list(&story)
+                .items()
+                .iter()
+                .map(|item| item.code().is_some())
+                .collect();
+            assert_eq!(shown, [false, false, false]);
+        });
+    }
+
+    #[test]
+    fn a_list_field_shows_no_code() {
+        Owner::new().with(|| {
+            let code = bar_tabs(&bar()).code().map(|code| code.get_untracked());
+            assert_eq!(code, None);
         });
     }
 }

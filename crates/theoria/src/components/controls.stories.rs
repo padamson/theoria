@@ -197,6 +197,40 @@ fn knobs_struct(card: Signal<Card>) -> impl IntoView {
     }
 }
 
+/// One tab of `knobs_list`, which a new tab starts as.
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Tab { label: "New", code: "" })]
+struct Tab {
+    label: &'static str,
+    code: &'static str,
+}
+
+/// A **list** arg: a `Vec` of a struct that derives `StoryArg` is a group of
+/// controls per item, named by its place, each with a **Remove** button, and
+/// an **Add** button that appends a tab at the struct's seed.
+#[story(
+    name = "Knobs · list",
+    tabs = vec![
+        Tab { label: "Rust", code: "fn main() {}" },
+        Tab { label: "TOML", code: "[package]" },
+    ],
+)]
+fn knobs_list(tabs: Signal<Vec<Tab>>) -> impl IntoView {
+    view! {
+        <dl>
+            {move || {
+                tabs.get()
+                    .into_iter()
+                    .map(|tab| view! {
+                        <dt>{tab.label}</dt>
+                        <dd><code>{tab.code}</code></dd>
+                    })
+                    .collect_view()
+            }}
+        </dl>
+    }
+}
+
 pub fn stories() -> Vec<Story> {
     vec![
         knobs(),
@@ -206,6 +240,7 @@ pub fn stories() -> Vec<Story> {
         knobs_choice(),
         knobs_labelled_choice(),
         knobs_struct(),
+        knobs_list(),
         // At the panel's width, with a name and a type too long for one line.
         Story::new("Controls · panel", || {
             view! {

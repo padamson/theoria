@@ -48,7 +48,14 @@ gates, and `skills/theoria-usage/` is what a consumer reads.
   so `Option<T>` of a derived, seeded `T` is `Plain`: the struct's group
   made `Arg::switched`, whose `Arg::switch` the panel draws as a checkbox
   in the arg's head, drawing the fields only while it is on, and a `None`
-  start takes its fields from `Seeded::seed()`. An unseeded `T` is a
+  start takes its fields from `Seeded::seed()`. `Vec<T>` of the same
+  `T` is `Plain` too: an `Arg` over `ArgControl::List`, whose items are
+  `T`'s groups, typed by the `Struct::LABEL` the derive emits (the
+  struct's name), named by their place when `ListControl::items` reads
+  them, and made under an `Owner` the list keeps, since a click runs under
+  the panel's owner, which a redraw disposes. Add makes an item from
+  `Seeded::seed()`. The panel's `list_body` tracks its items' resets
+  itself, so `Arg::track_reset` recurses into groups only. An unseeded `T` is a
   compile error at the parameter or field, through `Seeded`'s
   `on_unimplemented`. Those traits are public under the `#[doc(hidden)]`
   `__private` only so the derive can name them from another crate.
