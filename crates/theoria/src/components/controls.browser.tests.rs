@@ -46,6 +46,40 @@ async fn text_typed_reaches_the_arg() {
     assert_eq!(label.get_untracked(), "bye", "{page}");
 }
 
+/// A panel of one box of lines, and the text it edits.
+async fn lines() -> (Page, Signal<String>) {
+    let (code, arg) =
+        crate::__private::lines_field::<String>("code", "String", "fn main() {}".to_string(), 4);
+    let page = settled(move || view! { <Controls args=vec![arg] /> }).await;
+    (page, code)
+}
+
+#[wasm_bindgen_test]
+async fn a_box_of_lines_opens_on_its_start_text() {
+    let (page, _) = lines().await;
+
+    assert_eq!(page.find("textarea").value(), "fn main() {}", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn lines_typed_reach_the_arg_with_their_newlines() {
+    let (page, code) = lines().await;
+
+    page.find("textarea").type_text("fn main() {\n}").await;
+
+    assert_eq!(code.get_untracked(), "fn main() {\n}", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn reset_shows_the_default_in_a_box_of_lines_typed_in() {
+    let (page, _) = lines().await;
+    page.find("textarea").type_text("one\ntwo").await;
+
+    page.find(".theoria-reset").click().await;
+
+    assert_eq!(page.find("textarea").value(), "fn main() {}", "{page}");
+}
+
 #[wasm_bindgen_test]
 async fn a_number_typed_reaches_the_arg() {
     let count = RwSignal::new(2.0);

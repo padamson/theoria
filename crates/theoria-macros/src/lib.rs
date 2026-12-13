@@ -308,6 +308,8 @@ enum FieldKind {
     Skip,
     /// A `&'static str` drawn as a number in a unit.
     Length(Length),
+    /// A `String` or `&'static str` drawn as a box of this many lines.
+    Lines(u16),
 }
 
 /// A field's `#[story_arg(length(...))]`.
@@ -376,6 +378,31 @@ fn length(meta: &syn::meta::ParseNestedMeta, field: &str) -> syn::Result<Length>
     })
 }
 
+/// The rows of `lines` or `lines = <rows>`, on the field called `field`.
+fn lines(meta: &syn::meta::ParseNestedMeta, field: &str) -> syn::Result<u16> {
+    if meta.input.peek(syn::token::Paren) {
+        return Err(meta.error("`lines` is written `lines` or `lines = <rows>`"));
+    }
+    if !meta.input.peek(Token![=]) {
+        return Ok(4);
+    }
+    let rows: Expr = meta.value()?.parse()?;
+    let Expr::Lit(syn::ExprLit {
+        lit: Lit::Int(rows),
+        ..
+    }) = &rows
+    else {
+        return Err(syn::Error::new_spanned(rows, "`lines` is a whole number"));
+    };
+    let rows = rows
+        .base10_parse::<u16>()
+        .map_err(|_| syn::Error::new_spanned(rows, "`lines` is at most 65535"))?;
+    if rows == 0 {
+        return Err(meta.error(format!("`{field}` needs one line or more")));
+    }
+    Ok(rows)
+}
+
 /// A number literal, negated or not.
 fn number(expr: &Expr) -> Option<f64> {
     match expr {
@@ -404,6 +431,8 @@ struct Options {
     /// Where an `Option` of the struct starts its fields from `None`.
     seed: Option<Expr>,
     length: Option<(Span, Length)>,
+    /// How many lines a field's box shows.
+    lines: Option<(Span, u16)>,
 }
 
 /// An option's name, empty for a path that is not one identifier.
@@ -432,6 +461,13 @@ fn options(attrs: &[Attribute], field: Option<&str>) -> syn::Result<Options> {
                     }
                     return Ok(());
                 }
+                "lines" if on_a_field => {
+                    let rows = lines(&meta, field.unwrap_or_default())?;
+                    if found.lines.replace((span, rows)).is_some() {
+                        return Err(meta.error("`lines` is given twice"));
+                    }
+                    return Ok(());
+                }
                 "seed" if !on_a_field => {
                     if !meta.input.peek(Token![=]) {
                         return Err(meta.error("`seed` is written `seed = <value of the struct>`"));
@@ -444,7 +480,7 @@ fn options(attrs: &[Attribute], field: Option<&str>) -> syn::Result<Options> {
                 }
                 _ => {
                     let expected = if on_a_field {
-                        "`color`, `skip`, or `length`"
+                        "`color`, `skip`, `length`, or `lines`"
                     } else {
                         "`color` or `seed`"
                     };
@@ -518,6 +554,18 @@ fn field_kinds(
     for field in fields {
         let name = field.ident.as_ref().map_or_else(String::new, arg_name);
         let found = options(&field.attrs, Some(&name))?;
+        if let Some((span, rows)) = found.lines {
+            if found.color.is_some() || found.skip.is_some() || found.length.is_some() {
+                return Err(syn::Error::new(
+                    span,
+                    format!(
+                        "`{name}` is lines of text, so it cannot also be a color, a length, or skipped"
+                    ),
+                ));
+            }
+            kinds.push(FieldKind::Lines(rows));
+            continue;
+        }
         if let Some((span, found_length)) = found.length {
             if found.color.is_some() || found.skip.is_some() {
                 return Err(syn::Error::new(
@@ -624,6 +672,9 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     )
                 )
             }
+            FieldKind::Lines(rows) => quote_spanned!(ty.span()=>
+                theoria::__private::lines_field::<#ty>(#name, #label, #start, #rows)
+            ),
         };
         let (read, arg) = (
             format_ident!("__read_{}", index),
@@ -1264,6 +1315,129 @@ mod tests {
             }
         ));
         assert!(err.contains("`radius` is a length"), "got: {err}");
+    }
+
+    #[test]
+    fn a_lines_field_takes_its_rows() {
+        let kinds = kinds(quote!(
+            struct Tab {
+                #[story_arg(lines = 6)]
+                code: String,
+            }
+        ));
+        assert_eq!(kinds, [FieldKind::Lines(6)]);
+    }
+
+    #[test]
+    fn lines_without_a_number_is_four_rows() {
+        let kinds = kinds(quote!(
+            struct Tab {
+                #[story_arg(lines)]
+                code: String,
+            }
+        ));
+        assert_eq!(kinds, [FieldKind::Lines(4)]);
+    }
+
+    #[test]
+    fn a_lines_field_in_a_color_struct_is_lines() {
+        let kinds = kinds(quote!(
+            #[story_arg(color)]
+            struct Tab {
+                ink: &'static str,
+                #[story_arg(lines)]
+                code: &'static str,
+            }
+        ));
+        assert_eq!(kinds, [FieldKind::Color, FieldKind::Lines(4)]);
+    }
+
+    #[test]
+    fn lines_of_zero_is_refused_by_the_fields_name() {
+        let err = refused(quote!(
+            struct Tab {
+                #[story_arg(lines = 0)]
+                code: String,
+            }
+        ));
+        assert!(err.contains("`code` needs one line or more"), "got: {err}");
+    }
+
+    #[test]
+    fn lines_that_are_not_a_whole_number_are_refused() {
+        let err = refused(quote!(
+            struct Tab {
+                #[story_arg(lines = "6")]
+                code: String,
+            }
+        ));
+        assert!(err.contains("`lines` is a whole number"), "got: {err}");
+    }
+
+    #[test]
+    fn lines_in_parentheses_is_refused_with_the_form_it_takes() {
+        let err = refused(quote!(
+            struct Tab {
+                #[story_arg(lines(6))]
+                code: String,
+            }
+        ));
+        assert!(
+            err.contains("`lines` is written `lines` or `lines = <rows>`"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn lines_too_many_for_a_box_are_refused_with_the_most_it_takes() {
+        let err = refused(quote!(
+            struct Tab {
+                #[story_arg(lines = 70000)]
+                code: String,
+            }
+        ));
+        assert!(err.contains("`lines` is at most 65535"), "got: {err}");
+    }
+
+    #[test]
+    fn lines_given_twice_is_refused() {
+        let err = refused(quote!(
+            struct Tab {
+                #[story_arg(lines, lines = 6)]
+                code: String,
+            }
+        ));
+        assert!(err.contains("`lines` is given twice"), "got: {err}");
+    }
+
+    #[test]
+    fn lines_on_the_struct_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(lines)]
+            struct Tab {
+                code: String,
+            }
+        ));
+        assert!(
+            err.contains("`lines` is not a story_arg option here"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn lines_with_another_option_is_refused_by_the_fields_name() {
+        for other in [quote!(color), quote!(skip), quote!(length(unit = "rem"))] {
+            let err = refused(quote!(
+                struct Tab {
+                    #[story_arg(lines, #other)]
+                    code: &'static str,
+                }
+            ));
+            assert!(
+                err.contains("`code` is lines of text, so it cannot also be"),
+                "with {other}, got: {err}"
+            );
+        }
     }
 
     #[test]

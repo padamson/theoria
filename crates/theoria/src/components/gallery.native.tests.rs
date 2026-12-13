@@ -53,6 +53,8 @@ struct Pair {
     left: &'static str,
     #[story_arg(color)]
     ink: &'static str,
+    #[story_arg(lines)]
+    note: &'static str,
 }
 
 /// A story with every kind of control.

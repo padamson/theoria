@@ -234,7 +234,7 @@ The design terms theoria's docs use, each linked to the type that draws it.
 
 | Term | Meaning |
 |---|---|
-| control | The part of the panel that edits one arg: a checkbox, a box to type in, a slider, a swatch, or a menu. Storybook calls it a knob ([`ArgControl`](crates/theoria/src/lib.rs)) |
+| control | The part of the panel that edits one arg: a checkbox, a box to type in, a box of several lines, a slider, a swatch, or a menu. Storybook calls it a knob ([`ArgControl`](crates/theoria/src/lib.rs)) |
 | group | The controls of a struct arg's fields, drawn together under the arg's name ([`Arg::group`](crates/theoria/src/lib.rs)) |
 | switch | A checkbox in a group's heading that turns an optional struct arg on and off ([`Arg::switch`](crates/theoria/src/lib.rs)) |
 | list | The controls of a `Vec` arg: a group per item, named by its place (`tabs[0]`), each with a Remove button, and an Add button after them ([`ListControl`](crates/theoria/src/lib.rs)) |

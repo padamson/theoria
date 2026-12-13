@@ -60,6 +60,7 @@ Backlog priority tiers (and Rust/Leptos difficulty + rationale) come from the
 | T22 | **What pyle's theme playground found**: an `Option` group's seed, the panel's own color scheme, a CSS length as a slider | ✅ done ([T22](T22-playground-findings.md)) |
 | T23 | **A list arg**: a `Vec` of a struct, a group per item, Add and Remove | ✅ done ([T23](T23-list-args.md)) |
 | T24 | **A control sweep**: each control of every story edited, natively, and each edit that did not redraw the stage listed | ✅ done ([T24](T24-control-sweep.md)) |
+| T25 | **An enum arg, a pair arg, and a box of lines**: a menu of variants with the chosen one's fields, a `(A, B)` group, and a `<textarea>` for a `String` field | T25.0 done ([T25](T25-enum-tuple-and-lines.md)) |
 
 **Backlog** (pull when an slp slice needs it)
 

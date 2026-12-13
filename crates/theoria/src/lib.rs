@@ -61,7 +61,8 @@ pub use theoria_macros::StoryArg;
 pub use theoria_macros::story;
 
 /// The control that edits an arg in the gallery's panel (Storybook's
-/// "knob"): a checkbox, a box to type in, a slider, a swatch, or a menu.
+/// "knob"): a checkbox, a box to type in, a box of several lines, a
+/// slider, a swatch, or a menu.
 /// Each variant holds the signal the control reads and writes and the
 /// story's view reads.
 #[derive(Clone, Copy)]
@@ -71,7 +72,8 @@ pub enum ArgControl {
     Bool(RwSignal<bool>),
     /// An `f64`, drawn as a number input.
     Num(RwSignal<f64>),
-    /// A `String` or `&'static str`, drawn as a text box.
+    /// A `String` or `&'static str`, drawn as a text box, or as a box of
+    /// several lines for an arg with [`Arg::rows`].
     Text(RwSignal<String>),
     /// A [`Bounded`], drawn as a number input, with a slider when it has both
     /// bounds.
@@ -549,6 +551,7 @@ pub struct Arg {
     description: Option<&'static str>,
     switch: Option<RwSignal<bool>>,
     code: Option<Signal<String>>,
+    rows: Option<u16>,
 }
 
 impl Arg {
@@ -592,6 +595,7 @@ impl Arg {
             description: None,
             switch: None,
             code: None,
+            rows: None,
         }
     }
 
@@ -649,6 +653,7 @@ impl Arg {
             description: None,
             switch: None,
             code: None,
+            rows: None,
         }
     }
 
@@ -700,6 +705,20 @@ impl Arg {
     #[must_use]
     pub fn switch(&self) -> Option<RwSignal<bool>> {
         self.switch
+    }
+
+    /// How many lines its box shows, for a text field marked
+    /// `#[story_arg(lines)]`, which the panel draws as a box of several
+    /// lines; `None` for a box of one.
+    #[must_use]
+    pub fn rows(&self) -> Option<u16> {
+        self.rows
+    }
+
+    /// The arg, drawn as a box of `rows` lines.
+    fn with_rows(mut self, rows: u16) -> Self {
+        self.rows = Some(rows);
+        self
     }
 
     /// The Markdown description, if any: a field's doc comment, for an arg
@@ -875,6 +894,27 @@ pub mod __private {
         }
     }
 
+    /// A field `#[story_arg(lines)]` draws as a box of several lines.
+    #[diagnostic::on_unimplemented(
+        message = "`#[story_arg(lines)]` is for a `String` or `&'static str` field, not `{Self}`",
+        label = "not a `String` or `&'static str`"
+    )]
+    pub trait LinesField {}
+
+    impl LinesField for String {}
+    impl LinesField for &'static str {}
+
+    /// The text field `T` makes, drawn as a box of `rows` lines.
+    pub fn lines_field<T: Field + LinesField>(
+        name: &'static str,
+        ty: &'static str,
+        start: T,
+        rows: u16,
+    ) -> (Signal<T>, Arg) {
+        let (value, arg) = T::field(name, ty, start);
+        (value, arg.with_rows(rows))
+    }
+
     /// The text `signal` holds, interned once per edit.
     fn interned<L: Send + Sync + 'static>(
         signal: RwSignal<L>,
@@ -976,7 +1016,10 @@ pub mod __private {
 /// (`"0.5rem"`); every key but `unit` is optional. The story gets its start
 /// text as written until the number is edited. A field that starts in
 /// another unit (`"4px"`), or at a number the slider cannot hold (outside
-/// the bounds or off the step), is a text box. An edited
+/// the bounds or off the step), is a text box.
+/// `#[story_arg(lines)]` makes a `String` or `&'static str` field a box four
+/// lines tall, or as many as `#[story_arg(lines = 8)]` says, that keeps the
+/// newlines typed or pasted into it. An edited
 /// `&'static str` is leaked once per distinct text. A field whose type
 /// derives `StoryArg` too is a group of its own fields, under the field's
 /// name. An `Option` of such a struct, as a field or a parameter, is the
@@ -1066,10 +1109,11 @@ pub mod __private {
 /// #[story_arg(seed = Tab { label: "New", code: "" })]
 /// struct Tab {
 ///     label: &'static str,
+///     #[story_arg(lines)]
 ///     code: &'static str,
 /// }
 ///
-/// #[story(tabs = vec![Tab { label: "Rust", code: "fn main() {}" }])]
+/// #[story(tabs = vec![Tab { label: "Rust", code: "fn main() {\n}" }])]
 /// fn code_tabs(tabs: Signal<Vec<Tab>>) -> impl IntoView {
 ///     view! { <p>{move || tabs.get().len()}</p> }
 /// }
@@ -1167,6 +1211,18 @@ pub mod __private {
 /// struct Theme {
 ///     #[story_arg(color)]
 ///     paper: String,
+/// }
+/// ```
+///
+/// and so is `#[story_arg(lines)]` on a field that is not text:
+///
+/// ```compile_fail,E0277
+/// use theoria::StoryArg;
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// struct Tab {
+///     #[story_arg(lines)]
+///     code: f64,
 /// }
 /// ```
 ///
@@ -2910,6 +2966,70 @@ mod derive_tests {
         assert_eq!(dom.find("p").attr("data-version"), Some("7"), "{dom}");
     }
 
+    #[derive(Clone, Debug, StoryArg)]
+    struct Snippet {
+        #[story_arg(lines = 6)]
+        code: String,
+        #[story_arg(lines)]
+        note: &'static str,
+    }
+
+    #[story(snippet = Snippet { code: "fn main() {}".to_string(), note: "Rust" })]
+    fn snippet(snippet: Signal<Snippet>) -> impl IntoView {
+        view! {
+            <pre>{move || snippet.get().code}</pre>
+            <p>{move || snippet.get().note}</p>
+        }
+    }
+
+    /// The text and rows of the `snippet` arg's field called `name`.
+    fn lines(story: &Story, name: &str) -> (RwSignal<String>, u16) {
+        let field = field_of(group_of(story, "snippet"), name);
+        let ArgControl::Text(text) = field.control() else {
+            panic!("`{name}` did not get the text control");
+        };
+        let rows = field
+            .rows()
+            .unwrap_or_else(|| panic!("`{name}` has no rows"));
+        (text, rows)
+    }
+
+    #[test]
+    fn a_text_field_without_lines_has_no_rows() {
+        Owner::new().with(|| assert_eq!(field(&card(), "heading").rows(), None));
+    }
+
+    #[test]
+    fn a_lines_field_is_a_box_of_its_rows_at_its_start_text() {
+        Owner::new().with(|| {
+            let (text, rows) = lines(&snippet(), "code");
+            assert_eq!((text.get_untracked().as_str(), rows), ("fn main() {}", 6));
+        });
+    }
+
+    #[test]
+    fn a_str_lines_field_is_a_box_at_its_start_text() {
+        Owner::new().with(|| {
+            let (text, rows) = lines(&snippet(), "note");
+            assert_eq!((text.get_untracked().as_str(), rows), ("Rust", 4));
+        });
+    }
+
+    #[test]
+    fn a_lines_field_gives_the_story_its_text_with_its_newlines() {
+        let dom = leptotes::dom(|| {
+            let story = snippet();
+            lines(&story, "code").0.set("fn main() {\n}".to_string());
+            lines(&story, "note").0.set("one\ntwo".to_string());
+            story.view()
+        });
+        assert_eq!(
+            [dom.find("pre").text_content(), dom.find("p").text_content()],
+            ["fn main() {\n}", "one\ntwo"],
+            "{dom}"
+        );
+    }
+
     /// A struct that implements `Drop` refuses a move out of its fields.
     #[derive(Clone, Debug, StoryArg)]
     struct Dropped {
@@ -2967,6 +3087,7 @@ mod derive_tests {
     // runs the tests on parallel threads in one process.
     static HEADINGS: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
     static INKS: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    static NOTES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
     #[story(card = fields())]
     fn card_heading_kept(card: Signal<Fields>) -> impl IntoView {
@@ -2976,6 +3097,11 @@ mod derive_tests {
     #[story(card = fields())]
     fn card_ink_kept(card: Signal<Fields>) -> impl IntoView {
         move || INKS.lock().unwrap().push(card.get().ink)
+    }
+
+    #[story(snippet = Snippet { code: String::new(), note: "Rust" })]
+    fn snippet_note_kept(snippet: Signal<Snippet>) -> impl IntoView {
+        move || NOTES.lock().unwrap().push(snippet.get().note)
     }
 
     /// Draw `story` on a live stage, and run each edit in turn.
@@ -3018,6 +3144,17 @@ mod derive_tests {
             edit_on_a_live_stage(story, &[&edits[0], &edits[1], &edits[2]]);
         });
         assert_kept_once(&INKS.lock().unwrap(), "red");
+    }
+
+    #[test]
+    fn a_str_lines_field_edited_back_to_a_text_gets_the_same_str() {
+        Owner::new().with(|| {
+            let story = snippet_note_kept();
+            let (note, _) = lines(&story, "note");
+            let edits = ["one\ntwo", "three", "one\ntwo"].map(|t| move || note.set(t.to_string()));
+            edit_on_a_live_stage(story, &[&edits[0], &edits[1], &edits[2]]);
+        });
+        assert_kept_once(&NOTES.lock().unwrap(), "one\ntwo");
     }
 
     #[test]

@@ -251,6 +251,47 @@ fn a_text_control_starts_at_its_arg() {
     assert_eq!(dom.find("input").attr("value"), Some("Patio"), "{dom}");
 }
 
+/// A panel of one box of six lines, starting at `start`.
+fn lines_control(start: &'static str) -> Dom {
+    leptotes::dom(move || {
+        let (_, code) =
+            crate::__private::lines_field::<String>("code", "String", start.to_string(), 6);
+        view! { <Controls args=vec![code] /> }
+    })
+}
+
+#[test]
+fn a_lines_control_draws_a_textarea_of_its_rows() {
+    let dom = lines_control("fn main() {\n}");
+    assert_eq!(dom.attrs("textarea", "rows"), [Some("6")], "{dom}");
+}
+
+#[test]
+fn a_lines_control_starts_at_its_text_with_its_newlines() {
+    let dom = lines_control("fn main() {\n}");
+    assert_eq!(
+        dom.find("textarea").text_content(),
+        "fn main() {\n}",
+        "{dom}"
+    );
+}
+
+#[test]
+fn a_lines_control_keeps_a_newline_its_text_starts_with() {
+    let dom = lines_control("\nfn main() {}");
+    assert_eq!(
+        dom.find("textarea").text_content(),
+        "\nfn main() {}",
+        "{dom}"
+    );
+}
+
+#[test]
+fn a_textarea_is_named_for_its_arg() {
+    let dom = lines_control("fn main() {\n}");
+    assert_eq!(dom.attrs("textarea", "aria-label"), [Some("code")], "{dom}");
+}
+
 fn choice_control(choice: Choice<&'static str>) -> Dom {
     leptotes::dom(move || {
         let build = RwSignal::new(choice.clone());

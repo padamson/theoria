@@ -255,6 +255,7 @@ fn row(arg: Arg) -> AnyView {
 /// The arg's row, with a Remove button in its head for an item of a list.
 fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
     let (name, ty, control, switch) = (arg.name(), arg.ty(), arg.control(), arg.switch());
+    let rows = arg.rows();
     let group = matches!(control, ArgControl::Group(_) | ArgControl::List(_));
     let body = move || match control {
         ArgControl::Group(group) => {
@@ -262,7 +263,9 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
             view! { <div class="control-fields">{rows}</div> }.into_any()
         }
         ArgControl::List(list) => list_body(name, list).into_any(),
-        control => view! { <div class="control-input">{widget(name, control)}</div> }.into_any(),
+        control => {
+            view! { <div class="control-input">{widget(name, control, rows)}</div> }.into_any()
+        }
     };
     let remove = remove.map(|remove| {
         view! {
@@ -280,7 +283,7 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
         Some(on) => (
             view! {
                 <label class="control-name control-switch">
-                    {widget(name, ArgControl::Bool(on))}
+                    {widget(name, ArgControl::Bool(on), None)}
                     {name}
                 </label>
             }
@@ -396,8 +399,25 @@ fn copy(text: &str, done: impl FnOnce(bool) + 'static) {
     }
 }
 
-/// The editable widget for a control that is not a group.
-fn widget(name: &'static str, control: ArgControl) -> AnyView {
+/// The text box of `rows` lines, which keeps the newlines typed or pasted
+/// into it.
+fn lines_box(name: &'static str, text: RwSignal<String>, rows: u16) -> impl IntoView {
+    view! {
+        <textarea
+            aria-label=name
+            rows=rows
+            prop:value=move || text.get()
+            on:input=move |ev| text.set(event_target_value(&ev))
+        >
+            // An HTML parser drops a newline straight after `<textarea>`.
+            {text.with_untracked(|text| format!("\n{text}"))}
+        </textarea>
+    }
+}
+
+/// The editable widget for a control that is not a group, as a box of
+/// `rows` lines for text with rows.
+fn widget(name: &'static str, control: ArgControl, rows: Option<u16>) -> AnyView {
     match control {
         ArgControl::Bool(s) => view! {
             <input
@@ -410,14 +430,17 @@ fn widget(name: &'static str, control: ArgControl) -> AnyView {
         }
         .into_any(),
         ArgControl::Num(s) => number_widget(name, s).into_any(),
-        ArgControl::Text(s) => text_box(
-            name,
-            s.get_untracked(),
-            None,
-            move || s.get(),
-            move |text| s.set(text),
-        )
-        .into_any(),
+        ArgControl::Text(s) => match rows {
+            Some(rows) => lines_box(name, s, rows).into_any(),
+            None => text_box(
+                name,
+                s.get_untracked(),
+                None,
+                move || s.get(),
+                move |text| s.set(text),
+            )
+            .into_any(),
+        },
         ArgControl::Bounded(s) => bounded_widget(name, s).into_any(),
         ArgControl::Color(s) => color_widget(name, s).into_any(),
         ArgControl::Choice(choice) => choice_widget(name, choice).into_any(),

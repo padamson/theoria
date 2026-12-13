@@ -81,7 +81,15 @@
   a min above the max, or a step not above zero does not compile, and
   neither does `length` beside `color` or `skip` on the same field, or on
   a field that is not a `&'static str`; in a struct with `color` on it, a
-  `length` field is a length. `#[story_arg(skip)]` keeps a field at its default with no control.
+  `length` field is a length. `#[story_arg(lines)]` on a `String` or
+  `&'static str` field draws it as a box of several lines (a `<textarea>`
+  named for the field), four lines tall, or as many as `lines = 8` says;
+  it keeps the newlines typed or pasted into it, which a text box drops.
+  Its control is still `ArgControl::Text`, and the arg's `rows()` is
+  `Some(rows)` (`None` for a box of one line). `lines = 0`, a
+  `lines` that is not a whole number, `lines` beside `color`, `length`,
+  or `skip`, and `lines` on a field of any other type do not compile.
+  `#[story_arg(skip)]` keeps a field at its default with no control.
   A field whose type also derives `StoryArg` (a `Palette` inside a
   `Theme`) is a group of its own fields under the field's name, with the
   field's doc comment, and takes its options from its own struct: the
@@ -315,7 +323,8 @@ and here.
 **Controls, in the panel**
 
 - **control**: the part of the panel that edits one arg: a checkbox, a box
-  to type in, a slider, a swatch, or a menu; Storybook's "knob"
+  to type in, a box of several lines, a slider, a swatch, or a menu;
+  Storybook's "knob"
   (`ArgControl`).
 - **group**: the controls of a struct arg's fields, drawn together under
   the arg's name (`Arg::group`).

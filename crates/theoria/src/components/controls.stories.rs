@@ -202,17 +202,20 @@ fn knobs_struct(card: Signal<Card>) -> impl IntoView {
 #[story_arg(seed = Tab { label: "New", code: "" })]
 struct Tab {
     label: &'static str,
+    /// The tab's code, in a box of several lines that keeps its newlines.
+    #[story_arg(lines)]
     code: &'static str,
 }
 
 /// A **list** arg: a `Vec` of a struct that derives `StoryArg` is a group of
 /// controls per item, named by its place, each with a **Remove** button, and
-/// an **Add** button that appends a tab at the struct's seed.
+/// an **Add** button that appends a tab at the struct's seed. Each tab's
+/// `code` is marked `#[story_arg(lines)]`, so it is a box of several lines.
 #[story(
     name = "Knobs · list",
     tabs = vec![
-        Tab { label: "Rust", code: "fn main() {}" },
-        Tab { label: "TOML", code: "[package]" },
+        Tab { label: "Rust", code: "fn main() {\n    println!(\"Patio\");\n}" },
+        Tab { label: "TOML", code: "[package]\nname = \"patio\"" },
     ],
 )]
 fn knobs_list(tabs: Signal<Vec<Tab>>) -> impl IntoView {
@@ -223,7 +226,7 @@ fn knobs_list(tabs: Signal<Vec<Tab>>) -> impl IntoView {
                     .into_iter()
                     .map(|tab| view! {
                         <dt>{tab.label}</dt>
-                        <dd><code>{tab.code}</code></dd>
+                        <dd><pre><code>{tab.code}</code></pre></dd>
                     })
                     .collect_view()
             }}

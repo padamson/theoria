@@ -37,7 +37,10 @@ gates, and `skills/theoria-usage/` is what a consumer reads.
   implements `Plain` for a struct as an `Arg::group` of one arg per
   field, each through `__private::Field` (every `Plain`, so a field whose type
   derives `StoryArg` is a nested group, and `&'static str`),
-  `ColorField`, or `LengthField`, which takes the unit and a `Bounded`
+  `ColorField`, `lines_field` (a `Field` that is also the marker
+  `LinesField`, a `String` or `&'static str`, its arg given `rows`, which
+  the panel draws as a `<textarea>` while the control stays
+  `ArgControl::Text`), or `LengthField`, which takes the unit and a `Bounded`
   the derive builds from the field's `length(..)` (its literals checked
   in the macro, so a slider that could not be built does not compile)
   and, when the start value parses in that unit to a number the
