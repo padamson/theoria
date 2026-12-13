@@ -73,7 +73,8 @@ It draws each stage as HTML, so it needs Leptos's `ssr` feature, which a
 leptotes dev-dependency turns on. A control whose value never reaches the
 HTML (a `prop:` attribute, or what an `Effect` writes) is listed even
 though the browser redraws it; put those in the expected list, each with
-a comment saying why. It does not yet edit a group, a switch, or a list.
+a comment saying why. A group's fields, a switch, and a list's Add are
+controls too, listed by their path (`theme.corner.radius`, `tabs[0].label`).
 `skills/theoria-usage/references/usage.md` has the rest of its limits.
 
 A `theoria::Bounded` parameter is a number with optional bounds and step,

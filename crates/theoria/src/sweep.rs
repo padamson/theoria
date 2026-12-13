@@ -15,17 +15,19 @@ use crate::{Arg, ArgControl, Bounded, Color, Stories, Story};
 pub struct Unchanged {
     /// The story's full name.
     pub story: &'static str,
-    /// The arg's name.
-    pub arg: String,
+    /// The control's path: the arg's name, with each field's after its
+    /// group's (`theme.corner.radius`). A switch and a list go by their arg's
+    /// name, and a list item's fields by its place (`tabs[0].label`).
+    pub path: String,
 }
 
 impl Stories {
     /// The control sweep: set each control to a value other than its own,
     /// one at a time, and list each one whose edit did not redraw its
-    /// story's stage, with every other arg at its default or with one of them
-    /// edited first. A site runs it in a native test, beside its leptotes
-    /// tests of what each story draws. A group, a switch, and a list are not
-    /// edited.
+    /// story's stage, with every other control at its default or with one of
+    /// them edited first. A site runs it in a native test, beside its leptotes
+    /// tests of what each story draws. Each field of a group is edited, a
+    /// switch is flipped, and a list gets an item.
     ///
     /// ```
     /// use leptos::prelude::*;
@@ -51,7 +53,7 @@ impl Stories {
     /// let stories = Stories::from(vec![untracked(), tracked()]);
     /// assert_eq!(
     ///     stories.sweep_controls(),
-    ///     [Unchanged { story: "untracked", arg: "words".into() }],
+    ///     [Unchanged { story: "untracked", path: "words".into() }],
     /// );
     /// ```
     ///
@@ -59,7 +61,8 @@ impl Stories {
     ///
     /// Without Leptos's `ssr` feature, which leptotes turns on, since the
     /// sweep draws each stage as HTML; and when a story panics at a value the
-    /// sweep gives one of its args, naming the story and the arg.
+    /// sweep gives one of its controls, naming the story and the control's
+    /// path.
     #[must_use]
     pub fn sweep_controls(self) -> Vec<Unchanged> {
         self.0.into_iter().flat_map(sweep_story).collect()
@@ -69,8 +72,11 @@ impl Stories {
 /// Each control of `story` whose edit did not redraw its stage.
 fn sweep_story(story: Story) -> Vec<Unchanged> {
     let name = story.name();
-    let args = story.args().to_vec();
     Owner::new().with(|| {
+        let mut targets = Vec::new();
+        for arg in story.args() {
+            targets_of(*arg, "", &[], &mut targets);
+        }
         // The stage draws the story in a reactive closure. A memo that
         // renders it reruns for the same reads, and its value counts the
         // runs, since a tracked read can draw the same HTML.
@@ -79,14 +85,68 @@ fn sweep_story(story: Story) -> Vec<Unchanged> {
             draws.map_or(0, |draws| draws + 1)
         });
         let stage = Stage { story: name, draws };
-        (0..args.len())
-            .filter(|index| !stage.is_reached_by(&args, *index))
+        stage.count(|| format!("drew {name:?} with every control at its start"));
+        (0..targets.len())
+            .filter(|index| !stage.is_reached_by(&targets, *index))
             .map(|index| Unchanged {
                 story: name,
-                arg: args[index].name().to_owned(),
+                path: targets[index].path.clone(),
             })
             .collect()
     })
+}
+
+/// A control the sweep edits, at its path: an arg with a value of its own,
+/// a switch, or a list, whose edit is its Add.
+struct Target {
+    path: String,
+    arg: Arg,
+    /// The switches of the groups that hold it.
+    switches: Vec<RwSignal<bool>>,
+}
+
+/// Push the controls of `arg`, its path after `prefix`, under `switches`,
+/// onto `targets`: a switch before its fields, and a list's Add before its
+/// items' fields.
+fn targets_of(arg: Arg, prefix: &str, switches: &[RwSignal<bool>], targets: &mut Vec<Target>) {
+    let path = format!("{prefix}{}", arg.name());
+    let mut inner = switches.to_vec();
+    if let Some(on) = arg.switch() {
+        targets.push(Target {
+            path: path.clone(),
+            arg: Arg::new(arg.name(), "bool", on),
+            switches: switches.to_vec(),
+        });
+        inner.push(on);
+    }
+    let control = arg.control();
+    if !matches!(control, ArgControl::Group(_)) {
+        targets.push(Target {
+            path: path.clone(),
+            arg,
+            switches: switches.to_vec(),
+        });
+    }
+    match control {
+        ArgControl::Group(group) => {
+            let prefix = format!("{path}.");
+            for field in group.args() {
+                targets_of(field, &prefix, &inner, targets);
+            }
+        }
+        // An item is named by its place in the list (`tabs[0]`).
+        ArgControl::List(list) => {
+            for item in untrack(|| list.items()) {
+                targets_of(item, prefix, &inner, targets);
+            }
+        }
+        ArgControl::Bool(_)
+        | ArgControl::Num(_)
+        | ArgControl::Text(_)
+        | ArgControl::Bounded(_)
+        | ArgControl::Color(_)
+        | ArgControl::Choice(_) => {}
+    }
 }
 
 /// A story drawn as the gallery's stage draws it.
@@ -96,47 +156,73 @@ struct Stage {
 }
 
 impl Stage {
-    /// Whether an edit to `args[index]` redraws the stage, with every other
-    /// arg at its default or with one of them edited first. `true` for an
-    /// arg with no other value.
-    fn is_reached_by(&self, args: &[Arg], index: usize) -> bool {
-        let arg = &args[index];
-        if self.redraws(arg) != Some(false) {
+    /// Whether an edit to `targets[index]` redraws the stage, with every
+    /// other control at its default, with the switches that hold it on, or
+    /// with one other control edited first. `true` for a control with no
+    /// other value.
+    fn is_reached_by(&self, targets: &[Target], index: usize) -> bool {
+        let target = &targets[index];
+        if self.redraws(target) != Some(false) || self.redraws_switched_on(target) {
             return true;
         }
-        args.iter()
+        targets
+            .iter()
             .enumerate()
             .filter(|(other, _)| *other != index)
             .any(|(_, other)| {
-                if !edit(other.control()) {
+                if !edit(other.arg.control()) {
                     return false;
                 }
                 self.drawn(other);
-                let redrawn = self.redraws(arg) == Some(true);
-                other.reset();
+                let redrawn = self.redraws(target) == Some(true);
+                other.arg.reset();
                 redrawn
             })
     }
 
-    /// Whether an edit to `arg` redraws the stage, if it has another value.
-    fn redraws(&self, arg: &Arg) -> Option<bool> {
-        let before = self.drawn(arg);
-        if !edit(arg.control()) {
+    /// Whether an edit to `target` redraws the stage with each switch that
+    /// holds it on.
+    fn redraws_switched_on(&self, target: &Target) -> bool {
+        let off: Vec<_> = target
+            .switches
+            .iter()
+            .filter(|on| !on.get_untracked())
+            .collect();
+        for on in &off {
+            on.set(true);
+        }
+        let redrawn = self.redraws(target) == Some(true);
+        for on in &off {
+            on.set(false);
+        }
+        redrawn
+    }
+
+    /// Whether an edit to `target` redraws the stage, if it has another
+    /// value.
+    fn redraws(&self, target: &Target) -> Option<bool> {
+        let before = self.drawn(target);
+        if !edit(target.arg.control()) {
             return None;
         }
-        let redrawn = self.drawn(arg) != before;
-        arg.reset();
+        let redrawn = self.drawn(target) != before;
+        target.arg.reset();
         Some(redrawn)
     }
 
     /// How many times the story has been drawn, after it draws any edit to
-    /// `arg` that is waiting.
-    fn drawn(&self, arg: &Arg) -> usize {
+    /// `target` that is waiting.
+    fn drawn(&self, target: &Target) -> usize {
+        self.count(|| format!("set `{}` of {:?} to another value", target.path, self.story))
+    }
+
+    /// How many times the story has been drawn, after it draws any edit
+    /// that is waiting, with what the sweep did last if the story panics.
+    fn count(&self, did: impl FnOnce() -> String) -> usize {
         catch_unwind(AssertUnwindSafe(|| self.draws.get_untracked())).unwrap_or_else(|panic| {
             panic!(
-                "the control sweep set `{}` of {:?} to another value, and the story panicked: {}",
-                arg.name(),
-                self.story,
+                "the control sweep {}, and the story panicked: {}",
+                did(),
                 panic_message(&*panic),
             )
         })
@@ -173,7 +259,8 @@ fn edit(control: ArgControl) -> bool {
             }
             choice.select((choice.selected() + 1) % options);
         }
-        ArgControl::Group(_) | ArgControl::List(_) => return false,
+        ArgControl::List(list) => list.add(),
+        ArgControl::Group(_) => unreachable!("the sweep edits a group's fields"),
     }
     true
 }

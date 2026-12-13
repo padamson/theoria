@@ -3,7 +3,7 @@ name: theoria-usage
 description: Use when designing or building a Leptos component in a crate that has theoria stories, or when writing or reviewing theoria stories for Leptos components (`theoria::Story`, the `#[story]` attribute, a crate's `stories` feature and aggregator function), when setting up or debugging a `theoria.toml` and the `theoria serve` or `theoria build` gallery, or when deciding whether a check belongs in a story, a leptotes test, or a playwright-rust browser test.
 license: MIT OR Apache-2.0
 metadata:
-  version: "0.1.32"
+  version: "0.1.33"
 ---
 
 # theoria-usage
@@ -37,8 +37,9 @@ a sweep that finds every story in the sidebar and checks each one renders
 state a person would look at in that story. A story written only for a
 test to drive does not belong in the gallery. Whether each control's edit
 reaches the stage needs no browser: the control sweep
-(`Stories::sweep_controls()`) checks each top-level control of every
-story in a native test, within the limits `references/usage.md` gives.
+(`Stories::sweep_controls()`) checks each control of every story, a
+group's fields, a switch, and a list's Add included, in a native test,
+within the limits `references/usage.md` gives.
 
 - [`references/usage.md`](references/usage.md): the API and CLI surface.
 - [`references/components.md`](references/components.md): the steps for

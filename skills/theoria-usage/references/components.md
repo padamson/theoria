@@ -18,8 +18,8 @@ test. Stories are not tests. They are for a person looking at the component.
    wiring (which arg feeds which input) with leptotes, through
    `story.view()`, in a build that compiles the stories
    (`references/usage.md`), and run the control sweep over the crate's
-   stories (`Stories::sweep_controls`), which lists each top-level
-   control whose edit did not redraw the stage (its limits are in
+   stories (`Stories::sweep_controls`), which lists each control whose
+   edit did not redraw the stage (its limits are in
    `references/usage.md`).
 
    A playground shows the component as a site configures it. Each control

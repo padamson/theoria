@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 
-use crate::{ArgControl, Choice, Stories, Story, Unchanged, story};
+use crate::{ArgControl, Choice, Stories, Story, StoryArg, Unchanged, story};
 
 #[component]
 fn Wrap(children: Children) -> impl IntoView {
@@ -76,15 +76,133 @@ fn refused(size: Signal<String>) -> impl IntoView {
     }
 }
 
+#[derive(Clone, Debug, StoryArg)]
+struct Corner {
+    radius: f64,
+}
+
+#[derive(Clone, Debug, StoryArg)]
+struct Theme {
+    ink: String,
+    corner: Corner,
+}
+
+fn theme_start() -> Theme {
+    Theme {
+        ink: "dark".to_owned(),
+        corner: Corner { radius: 2.0 },
+    }
+}
+
+#[story(name = "Theme/Untracked", theme = theme_start())]
+fn theme_untracked(theme: Signal<Theme>) -> impl IntoView {
+    move || view! { <Wrap>{theme.get().ink}</Wrap> }
+}
+
+#[story(name = "Theme/Tracked", theme = theme_start())]
+fn theme_tracked(theme: Signal<Theme>) -> impl IntoView {
+    view! { <Wrap>{move || theme.get().ink}</Wrap> }
+}
+
+#[story(name = "Theme/Parsed", theme = theme_start())]
+fn theme_parsed(theme: Signal<Theme>) -> impl IntoView {
+    view! {
+        <p>
+            {move || {
+                let radius = theme.get().corner.radius;
+                assert!(radius.total_cmp(&2.0).is_eq(), "a radius of 2");
+                radius
+            }}
+        </p>
+    }
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Glow { depth: 1.0 })]
+struct Glow {
+    depth: f64,
+}
+
+#[story(name = "Glow/Untracked", glow = Some(Glow { depth: 2.0 }))]
+fn glow_untracked(glow: Signal<Option<Glow>>) -> impl IntoView {
+    move || view! { <Wrap>{glow.get().map(|glow| glow.depth)}</Wrap> }
+}
+
+#[story(name = "Glow/Off", glow = None)]
+fn glow_off(glow: Signal<Option<Glow>>) -> impl IntoView {
+    view! { <Wrap>{move || glow.get().map(|glow| glow.depth)}</Wrap> }
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Halo { glow: None })]
+struct Halo {
+    glow: Option<Glow>,
+}
+
+#[story(name = "Halo/Off", halo = None)]
+fn halo_off(halo: Signal<Option<Halo>>) -> impl IntoView {
+    view! { <Wrap>{move || halo.get().and_then(|halo| halo.glow).map(|glow| glow.depth)}</Wrap> }
+}
+
+#[story(name = "Broken", words = "Start")]
+fn broken(words: Signal<String>) -> impl IntoView {
+    view! {
+        <p>
+            {move || {
+                assert!(words.get() != "Start", "not at its start");
+                words.get()
+            }}
+        </p>
+    }
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Tab { label: "New" })]
+struct Tab {
+    label: &'static str,
+}
+
+#[story(name = "Tabs/Untracked", tabs = vec![Tab { label: "One" }])]
+fn tabs_untracked(tabs: Signal<Vec<Tab>>) -> impl IntoView {
+    move || view! { <Wrap>{tabs.get().len()}</Wrap> }
+}
+
+#[story(name = "Tabs/Tracked", tabs = vec![Tab { label: "One" }])]
+fn tabs_tracked(tabs: Signal<Vec<Tab>>) -> impl IntoView {
+    view! { <Wrap>{move || tabs.get().len()}</Wrap> }
+}
+
+#[derive(Clone, Debug, StoryArg)]
+struct Bar {
+    tabs: Vec<Tab>,
+}
+
+#[story(name = "Bar", bar = Bar { tabs: vec![Tab { label: "One" }] })]
+fn bar(bar: Signal<Bar>) -> impl IntoView {
+    move || view! { <Wrap>{bar.get().tabs.len()}</Wrap> }
+}
+
+#[story(name = "Tabs/Empty", tabs = vec![])]
+fn tabs_empty(tabs: Signal<Vec<Tab>>) -> impl IntoView {
+    move || view! { <Wrap>{tabs.get().len()}</Wrap> }
+}
+
 fn sweep(stories: Vec<Story>) -> Vec<Unchanged> {
     Stories::from(stories).sweep_controls()
 }
 
-fn unchanged(story: &'static str, arg: &str) -> Unchanged {
+fn unchanged(story: &'static str, path: &str) -> Unchanged {
     Unchanged {
         story,
-        arg: arg.to_owned(),
+        path: path.to_owned(),
     }
+}
+
+fn list(story: &Story) -> crate::ListControl {
+    let ArgControl::List(tabs) = story.arg("tabs").expect("no arg named `tabs`").control() else {
+        panic!("`tabs` did not get the list control");
+    };
+    tabs
 }
 
 #[test]
@@ -176,11 +294,134 @@ fn each_arg_is_back_at_its_default_after_the_sweep() {
     assert_eq!(words.get_untracked(), "Start");
 }
 
+#[test]
+fn each_field_of_a_group_is_listed_by_its_path() {
+    assert_eq!(
+        sweep(vec![theme_untracked()]),
+        [
+            unchanged("Theme/Untracked", "theme.ink"),
+            unchanged("Theme/Untracked", "theme.corner.radius")
+        ]
+    );
+}
+
+#[test]
+fn a_group_read_in_its_own_closure_redraws() {
+    assert_eq!(sweep(vec![theme_tracked()]), []);
+}
+
+#[test]
+#[should_panic(expected = "the control sweep set `theme.corner.radius` of \"Theme/Parsed\"")]
+fn a_story_that_panics_on_a_fields_edit_is_named_with_its_path() {
+    let _ = sweep(vec![theme_parsed()]);
+}
+
+#[test]
+fn a_switch_and_its_fields_are_listed() {
+    assert_eq!(
+        sweep(vec![glow_untracked()]),
+        [
+            unchanged("Glow/Untracked", "glow"),
+            unchanged("Glow/Untracked", "glow.depth")
+        ]
+    );
+}
+
+#[test]
+fn a_field_behind_a_switch_that_starts_off_redraws() {
+    assert_eq!(sweep(vec![glow_off()]), []);
+}
+
+#[test]
+fn a_field_behind_two_switches_that_start_off_redraws() {
+    assert_eq!(sweep(vec![halo_off()]), []);
+}
+
+#[test]
+#[should_panic(
+    expected = "the control sweep drew \"Broken\" with every control at its start, and the story panicked: not at its start"
+)]
+fn a_story_that_panics_at_its_start_is_named_without_an_edit() {
+    let _ = sweep(vec![broken()]);
+}
+
+#[test]
+fn a_list_and_its_items_fields_are_listed() {
+    assert_eq!(
+        sweep(vec![tabs_untracked()]),
+        [
+            unchanged("Tabs/Untracked", "tabs"),
+            unchanged("Tabs/Untracked", "tabs[0].label")
+        ]
+    );
+}
+
+#[test]
+fn a_list_read_in_its_own_closure_redraws() {
+    assert_eq!(sweep(vec![tabs_tracked()]), []);
+}
+
+#[test]
+fn a_list_in_a_group_and_its_items_fields_are_listed_by_their_paths() {
+    assert_eq!(
+        sweep(vec![bar()]),
+        [
+            unchanged("Bar", "bar.tabs"),
+            unchanged("Bar", "bar.tabs[0].label")
+        ]
+    );
+}
+
+#[test]
+fn an_empty_list_is_listed_by_its_name() {
+    assert_eq!(sweep(vec![tabs_empty()]), [unchanged("Tabs/Empty", "tabs")]);
+}
+
+#[test]
+fn a_switch_is_back_at_its_default_after_the_sweep() {
+    let story = glow_untracked();
+    let on = story
+        .arg("glow")
+        .expect("no arg named `glow`")
+        .switch()
+        .expect("`glow` has no switch");
+
+    let _ = sweep(vec![story]);
+
+    assert!(on.get_untracked());
+}
+
+#[test]
+fn the_item_the_sweep_adds_is_taken_out() {
+    let story = tabs_untracked();
+    let tabs = list(&story);
+
+    let _ = sweep(vec![story]);
+
+    assert_eq!(tabs.items().len(), 1);
+}
+
+#[test]
+fn a_field_of_a_group_is_back_at_its_default_after_the_sweep() {
+    let story = theme_tracked();
+    let ArgControl::Group(theme) = story.arg("theme").expect("no arg named `theme`").control()
+    else {
+        panic!("`theme` did not get the group control");
+    };
+    let ArgControl::Text(ink) = theme.arg("ink").expect("no field named `ink`").control() else {
+        panic!("`ink` did not get the text control");
+    };
+
+    let _ = sweep(vec![story]);
+
+    assert_eq!(ink.get_untracked(), "dark");
+}
+
 mod edit {
     use leptos::prelude::*;
 
     use super::super::edit;
-    use crate::{Arg, ArgControl, Bounded, Choice, Color, Story, story};
+    use crate::{ArgControl, Bounded, Choice, Color, Story, story};
 
     #[story(size = Choice::new(["s", "m", "l"]))]
     fn sizes(size: Signal<Choice<&'static str>>) -> impl IntoView {
@@ -290,12 +531,13 @@ mod edit {
     }
 
     #[test]
-    fn a_group_has_no_edit() {
+    fn a_list_gets_an_item() {
         Owner::new().with(|| {
-            let ink = Arg::new("ink", "Color", RwSignal::new(Color::from("#243832")));
-            let theme = Arg::group("theme", "Theme", vec![ink]);
+            let tabs = super::list(&super::tabs_untracked());
 
-            assert!(!edit(theme.control()));
+            edit(ArgControl::List(tabs));
+
+            assert_eq!(tabs.items().len(), 2);
         });
     }
 

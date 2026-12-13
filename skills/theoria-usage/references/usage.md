@@ -166,15 +166,19 @@
   tests with `--features stories` in the hook and in CI.
 - `Stories::sweep_controls()` is the control sweep. It draws each story
   as the stage does, sets each control to another value in turn (text
-  added to, a checkbox flipped, a number moved within its bounds, the next
-  choice, another color), and returns an `Unchanged { story, arg }` for
-  each one whose edit did not redraw the stage. A control that did not is
-  tried again with each other arg edited first, so a read behind another
-  control (an `href` drawn only while `link` is on) counts. A control with
-  no other value (a choice of one) is skipped, and each arg is reset after
-  its edit. A group, a switch, and a list are not edited yet. Run it in a
-  native test over the crate's aggregator, in a build that compiles the
-  stories:
+  added to, a checkbox or a switch flipped, a number moved within its
+  bounds, the next choice, another color, an item added to a list), and
+  returns an `Unchanged { story, path }` for each one whose edit did not
+  redraw the stage. Each field of a group is a control of its own, and so
+  is each field of each item a list starts with. `path` is the arg's name
+  for an arg, its switch, or its list's Add, and for a field, the path of
+  what holds it and the field's name (`theme.corner.radius`,
+  `tabs[0].label`). A control that did not redraw is tried again with the
+  switches that hold it on, and then with each other control edited
+  first, so a read behind another control (an `href` drawn only while
+  `link` is on, or a field behind switches that start off) counts. A control with no other value (a choice of one) is
+  skipped, and each control is reset after its edit. Run it in a native
+  test over the crate's aggregator, in a build that compiles the stories:
 
   ```rust
   #[test]
@@ -185,11 +189,11 @@
 
   A leptotes wiring test renders once, so it shows what an arg's value
   draws but not that an edit redraws. The sweep holds that half for every
-  top-level control at once, and needs no browser test per control. It
-  checks that an edit redraws, not what it draws, which stays the wiring
-  test's claim. Its limits, all from drawing the stage as HTML under
-  `ssr` (it panics without Leptos's `ssr` feature, which a leptotes
-  dev-dependency turns on):
+  control at once, and needs no browser test per control. It checks that
+  an edit redraws, not what it draws, which stays the wiring test's
+  claim. Its limits, all from drawing the stage as HTML under `ssr` (it
+  panics without Leptos's `ssr` feature, which a leptotes dev-dependency
+  turns on):
 
   - A control whose value never reaches the HTML is listed although the
     browser redraws it: a `prop:` or `bind:` attribute, and what an
@@ -200,7 +204,9 @@
     browser keeps the rows whose keys did not change. A control read
     there needs a browser test.
   - A story that panics at the sweep's value (text that must parse, say)
-    fails the sweep with a panic naming the story and the arg.
+    fails the sweep with a panic naming the story and the control's
+    path. One that panics at its start values fails it with a panic
+    naming the story alone.
 - `theoria.toml`, `[gallery]` table: `crate` (package name), `path` (to
   the crate, relative to the config file), `aggregator` (path of the fn
   returning `Stories`), `features` (`csr` is added), `stylesheets`, and

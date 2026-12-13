@@ -35,11 +35,18 @@ per control.
         whose min is its max) is skipped
   - [x] each arg is back at its default after its edit
   - [x] every unchanged control of every story is listed, in order
-- **T24.1 — groups, switches, and lists**
-  - [ ] each field of a group is edited, and listed by its path
-        (`theme.radius`)
-  - [ ] a switch is flipped
-  - [ ] a list gets an item
+- **T24.1 — groups, switches, and lists** ✅
+  - [x] each field of a group is edited, and listed by its path
+        (`theme.corner.radius`)
+  - [x] a switch is flipped, and listed by its arg's name
+  - [x] a list gets an item, and listed by its name; each field of each
+        item it starts with is edited, and listed by the item's place
+        (`tabs[0].label`)
+  - [x] a field behind switches that start off is tried again with the
+        switches on
+  - [x] a story that panics at a field's edit is named with its path
+  - [x] a story that panics at its start values is named without an
+        edit
 
 ## Notes / refs
 

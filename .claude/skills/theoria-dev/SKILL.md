@@ -134,6 +134,16 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   draws `story.view().to_html()` reruns for the reads the stage's
   reactive closure tracks, and its value counts the runs, which is why
   no browser is needed and why a clamped value still counts as redrawn.
+  `targets_of` flattens each arg into the controls the panel draws, each
+  at its path (`theme.corner.radius`, `tabs[0].label`): a leaf, a
+  switch, and a list's Add, with the switches that hold it. Every
+  control the panel draws gets a target there. A new `ArgControl`
+  variant fails to compile until `edit` and `targets_of` place it, but
+  a control that lives on `Arg` (as the switch does) compiles and is
+  silently skipped, so it needs a target and a sweep test that lists it
+  when a story reads it untracked. A `{format!(..)}` block in `view!`
+  is tracked even in a component's children, so a fixture that is meant
+  to be untracked reads the signal bare (`{theme.get().ink}`).
 - **CLI:** `render` returns the harness's `Cargo.toml`, `src/main.rs`,
   `index.html`, and `Trunk.toml` as strings, and the tests parse the TOML
   and compare values, and query the page through `leptotes::Dom::parse`.
