@@ -695,3 +695,59 @@ fn a_list_arg_shows_its_value_as_pretty_debug_writes_it() {
         "{dom}"
     );
 }
+
+#[derive(Clone, Debug, StoryArg)]
+enum Code {
+    Plain,
+    Text(#[story_arg(lines)] String),
+}
+
+#[story(code = Code::Text("hi".into()))]
+fn coded_text(code: Code) -> impl IntoView {
+    view! { <p>{format!("{code:?}")}</p> }
+}
+
+#[story(code = Code::Plain)]
+fn coded_plain(code: Code) -> impl IntoView {
+    view! { <p>{format!("{code:?}")}</p> }
+}
+
+#[test]
+fn an_enum_arg_renders_its_variant_menu_and_selected_variants_fields() {
+    let dom = panel_of(coded_text());
+    let group = dom.find("[role=group][aria-label=code]");
+    assert_eq!(
+        group.texts("select[aria-label=code] option"),
+        ["Plain", "Text"],
+        "{dom}"
+    );
+    assert_eq!(
+        group.attrs("select[aria-label=code] option", "selected"),
+        [None, Some("")],
+        "{dom}"
+    );
+    assert_eq!(
+        group
+            .find(".control-fields textarea[aria-label='0']")
+            .attr("rows"),
+        Some("4"),
+        "{dom}"
+    );
+    assert_eq!(
+        group.find(".control-code code").text_content(),
+        "Code::Text(\n    \"hi\",\n)",
+        "{dom}"
+    );
+}
+
+#[test]
+fn a_unit_variant_renders_no_fields_under_its_menu() {
+    let dom = panel_of(coded_plain());
+    let group = dom.find("[role=group][aria-label=code]");
+    assert_eq!(group.count(".control-fields"), 0, "{dom}");
+    assert_eq!(
+        group.find(".control-code code").text_content(),
+        "Code::Plain",
+        "{dom}"
+    );
+}

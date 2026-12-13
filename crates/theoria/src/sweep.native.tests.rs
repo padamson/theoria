@@ -599,10 +599,209 @@ mod edit {
                     ArgControl::Color(RwSignal::new(Color::from("#243832"))),
                 ),
                 ("choice", ArgControl::Choice(size_at(&sizes(), 0))),
+                (
+                    "variant",
+                    ArgControl::Variant(mode_at(&super::mode_tracked(), 1)),
+                ),
             ];
             for (kind, control) in controls {
                 assert!(edit(control), "{kind} had no edit");
             }
         });
     }
+
+    fn mode_at(story: &Story, index: usize) -> crate::VariantControl {
+        let ArgControl::Variant(variant) = story.arg("mode").unwrap().control() else {
+            panic!("`mode` is not a variant");
+        };
+        variant.select(index);
+        variant
+    }
+
+    #[derive(Clone, Debug, crate::StoryArg)]
+    enum Two {
+        First,
+        Second,
+    }
+
+    #[story(two = Two::First)]
+    fn two_variants(two: Signal<Two>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", two.get())}</p> }
+    }
+
+    #[test]
+    fn a_variant_moves_to_the_next_option() {
+        Owner::new().with(|| {
+            let mode = mode_at(&super::mode_tracked(), 1);
+
+            edit(ArgControl::Variant(mode));
+
+            assert_eq!(mode.selected(), 2);
+        });
+    }
+
+    #[test]
+    fn a_variant_at_its_last_option_moves_to_the_first() {
+        Owner::new().with(|| {
+            let mode = mode_at(&super::mode_tracked(), 2);
+
+            edit(ArgControl::Variant(mode));
+
+            assert_eq!(mode.selected(), 0);
+        });
+    }
+
+    #[test]
+    fn a_variant_of_two_options_moves_to_the_other() {
+        Owner::new().with(|| {
+            let story = two_variants();
+            let ArgControl::Variant(two) = story.arg("two").unwrap().control() else {
+                panic!("`two` is not a variant");
+            };
+
+            edit(ArgControl::Variant(two));
+
+            assert_eq!(two.selected(), 1);
+        });
+    }
+
+    #[test]
+    fn a_variant_of_one_option_has_no_edit() {
+        Owner::new().with(|| {
+            let story = super::single_variant_tracked();
+            let ArgControl::Variant(single) = story.arg("single").unwrap().control() else {
+                panic!("`single` is not a variant");
+            };
+
+            assert!(!edit(ArgControl::Variant(single)));
+        });
+    }
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Mode::Plain)]
+enum Mode {
+    Plain,
+    Text(String),
+    Html(String),
+}
+
+#[derive(Clone, Debug, StoryArg)]
+enum Single {
+    Only(String),
+}
+
+#[story(mode = Mode::Text("hi".into()))]
+fn mode_tracked(mode: Signal<Mode>) -> impl IntoView {
+    view! {
+        <p>
+            {move || match mode.get() {
+                Mode::Plain => "plain".to_string(),
+                Mode::Text(t) => format!("text:{t}"),
+                Mode::Html(h) => format!("html:{h}"),
+            }}
+        </p>
+    }
+}
+
+impl Mode {
+    fn tag(&self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Text(_) => "text",
+            Self::Html(_) => "html",
+        }
+    }
+}
+
+#[story(mode = Mode::Text("hi".into()))]
+fn mode_untracked(mode: Signal<Mode>) -> impl IntoView {
+    move || view! { <Wrap>{mode.get().tag()}</Wrap> }
+}
+
+#[story(mode = None)]
+fn optional_mode_tracked(mode: Signal<Option<Mode>>) -> impl IntoView {
+    view! {
+        <p>
+            {move || match mode.get() {
+                None => "none".to_string(),
+                Some(Mode::Plain) => "plain".to_string(),
+                Some(Mode::Text(t)) => format!("text:{t}"),
+                Some(Mode::Html(h)) => format!("html:{h}"),
+            }}
+        </p>
+    }
+}
+
+#[story(single = Single::Only("hi".into()))]
+fn single_variant_tracked(single: Signal<Single>) -> impl IntoView {
+    view! {
+        <p>
+            {move || match single.get() {
+                Single::Only(text) => text,
+            }}
+        </p>
+    }
+}
+
+#[test]
+fn an_enum_arg_passes_when_every_variant_and_field_is_tracked() {
+    assert_eq!(Stories::from(vec![mode_tracked()]).sweep_controls(), []);
+}
+
+#[test]
+fn an_enum_arg_lists_its_menu_and_variant_fields_when_untracked() {
+    assert_eq!(
+        Stories::from(vec![mode_untracked()]).sweep_controls(),
+        [
+            Unchanged {
+                story: "mode_untracked",
+                path: "mode".into(),
+            },
+            Unchanged {
+                story: "mode_untracked",
+                path: "mode.Text.0".into(),
+            },
+            Unchanged {
+                story: "mode_untracked",
+                path: "mode.Html.0".into(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn an_option_of_an_enum_starting_at_none_passes_when_tracked() {
+    assert_eq!(
+        Stories::from(vec![optional_mode_tracked()]).sweep_controls(),
+        []
+    );
+}
+
+#[story(single = Single::Only("hi".into()))]
+fn single_variant_untracked(single: Signal<Single>) -> impl IntoView {
+    move || {
+        view! {
+            <Wrap>
+                {match single.get() {
+                    Single::Only(text) => text,
+                }}
+            </Wrap>
+        }
+    }
+}
+
+#[test]
+fn a_single_variant_enum_skips_the_menu_and_sweeps_its_fields() {
+    assert_eq!(
+        Stories::from(vec![single_variant_tracked()]).sweep_controls(),
+        []
+    );
+    assert_eq!(
+        Stories::from(vec![single_variant_untracked()]).sweep_controls(),
+        [Unchanged {
+            story: "single_variant_untracked",
+            path: "single.Only.0".into(),
+        }]
+    );
 }

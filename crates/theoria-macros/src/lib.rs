@@ -526,29 +526,46 @@ fn is_static_str(ty: &Type) -> bool {
         && matches!(&*reference.elem, Type::Path(path) if path.qself.is_none() && path.path.is_ident("str"))
 }
 
-/// The struct's named fields.
-fn named_fields(input: &DeriveInput) -> syn::Result<&Punctuated<syn::Field, Token![,]>> {
+/// Refuse generic parameters or a where clause on a derived type.
+fn check_generics(input: &DeriveInput) -> syn::Result<()> {
     if !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(
             &input.generics,
-            "derive(StoryArg) takes a struct with no generic parameters",
+            "derive(StoryArg) takes a struct or enum with no generic parameters",
         ));
     }
     if let Some(clause) = &input.generics.where_clause {
         return Err(syn::Error::new_spanned(
             clause,
-            "derive(StoryArg) takes a struct with no where clause",
+            "derive(StoryArg) takes a struct or enum with no where clause",
         ));
     }
-    match &input.data {
-        Data::Struct(syn::DataStruct {
-            fields: syn::Fields::Named(fields),
-            ..
-        }) => Ok(&fields.named),
-        _ => Err(syn::Error::new_spanned(
-            &input.ident,
-            "derive(StoryArg) takes a struct with named fields",
-        )),
+    Ok(())
+}
+
+/// How one field gets its value, given the item's `#[story_arg(color)]`
+/// option. Sets `colors_a_str` when the item option colors this field.
+fn resolve_field_kind(
+    field: &syn::Field,
+    name: &str,
+    every_str_a_color: Option<Span>,
+    colors_a_str: &mut bool,
+) -> syn::Result<FieldKind> {
+    match field_option(&field.attrs, name)? {
+        Some((span, FieldKind::Color))
+            if every_str_a_color.is_some() && is_static_str(&field.ty) =>
+        {
+            Err(syn::Error::new(
+                span,
+                format!("`{name}` is already a color, from the item's #[story_arg(color)]"),
+            ))
+        }
+        Some((_, kind)) => Ok(kind),
+        None if every_str_a_color.is_some() && is_static_str(&field.ty) => {
+            *colors_a_str = true;
+            Ok(FieldKind::Color)
+        }
+        None => Ok(FieldKind::Typed),
     }
 }
 
@@ -564,22 +581,12 @@ fn field_kinds(
     let mut colors_a_str = false;
     for field in fields {
         let name = field.ident.as_ref().map_or_else(String::new, arg_name);
-        kinds.push(match field_option(&field.attrs, &name)? {
-            Some((span, FieldKind::Color))
-                if every_str_a_color.is_some() && is_static_str(&field.ty) =>
-            {
-                return Err(syn::Error::new(
-                    span,
-                    format!("`{name}` is already a color, from the struct's #[story_arg(color)]"),
-                ));
-            }
-            Some((_, kind)) => kind,
-            None if every_str_a_color.is_some() && is_static_str(&field.ty) => {
-                colors_a_str = true;
-                FieldKind::Color
-            }
-            None => FieldKind::Typed,
-        });
+        kinds.push(resolve_field_kind(
+            field,
+            &name,
+            every_str_a_color,
+            &mut colors_a_str,
+        )?);
     }
     if let Some(color) = every_str_a_color
         && !colors_a_str
@@ -639,12 +646,15 @@ fn field_build(
     }
 }
 
-fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
-    let ident = &input.ident;
-    let label = ident.to_string();
-    let fields = named_fields(input)?;
-    let kinds = field_kinds(input, fields)?;
-    let seeded = item_options(&input.attrs)?.seed.map(|seed| {
+/// Shared trait impls for a derived struct or enum.
+fn story_arg_traits(
+    ident: &Ident,
+    label: &str,
+    seed: Option<Expr>,
+    code_body: &TokenStream2,
+    arg_body: &TokenStream2,
+) -> TokenStream2 {
+    let seeded = seed.map(|seed| {
         let seed = quote_spanned!(seed.span()=> #seed);
         quote! {
             #[automatically_derived]
@@ -655,6 +665,71 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
     });
+    quote! {
+        #[automatically_derived]
+        impl theoria::__private::Sealed for #ident {}
+
+        #[automatically_derived]
+        impl theoria::__private::Code for #ident {
+            fn fmt_code(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                #code_body
+            }
+        }
+
+        #[automatically_derived]
+        impl theoria::__private::Struct for #ident {
+            const LABEL: &'static str = #label;
+        }
+
+        #seeded
+
+        #[automatically_derived]
+        impl theoria::StoryArg for #ident {
+            type Value = Self;
+            type Init = Self;
+
+            fn bind(signal: theoria::__private::Signal<Self>) -> Self {
+                theoria::__private::read(signal)
+            }
+        }
+
+        #[automatically_derived]
+        impl theoria::__private::Plain for #ident {
+            fn arg(
+                name: &'static str,
+                ty: &'static str,
+                start: Self,
+            ) -> (theoria::__private::Signal<Self>, theoria::Arg) {
+                #arg_body
+            }
+        }
+    }
+}
+
+fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    check_generics(input)?;
+    let opts = item_options(&input.attrs)?;
+    match &input.data {
+        Data::Struct(syn::DataStruct {
+            fields: syn::Fields::Named(fields),
+            ..
+        }) => story_arg_struct(input, &fields.named, opts),
+        Data::Enum(data) => story_arg_enum(input, data, opts),
+        _ => Err(syn::Error::new_spanned(
+            &input.ident,
+            "derive(StoryArg) takes a struct with named fields or an enum",
+        )),
+    }
+}
+
+fn story_arg_struct(
+    input: &DeriveInput,
+    fields: &Punctuated<syn::Field, Token![,]>,
+    opts: ItemOptions,
+) -> syn::Result<TokenStream2> {
+    let ident = &input.ident;
+    let label = ident.to_string();
+    let kinds = field_kinds(input, fields)?;
 
     let mut lets = Vec::new();
     let mut args = Vec::new();
@@ -689,48 +764,213 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
         values.push(quote!(#member: theoria::__private::read(#read)));
     }
 
-    Ok(quote! {
-        #[automatically_derived]
-        impl theoria::__private::Sealed for #ident {}
+    Ok(story_arg_traits(
+        ident,
+        &label,
+        opts.seed,
+        &quote!(f.debug_struct(#label)#(#code_fields)*.finish()),
+        &quote! {
+            #(#lets)*
+            theoria::__private::group(name, ty, ::std::vec![#(#args),*], move || Self {
+                #(#values),*
+            })
+        },
+    ))
+}
 
-        #[automatically_derived]
-        impl theoria::__private::Code for #ident {
-            fn fmt_code(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                f.debug_struct(#label)#(#code_fields)*.finish()
-            }
+/// One enum variant's codegen pieces: start-value unpacking, control
+/// building, value reconstruction, and `Code` formatting.
+struct VariantParts {
+    decls: Vec<TokenStream2>,
+    unpack_arm: TokenStream2,
+    lets: Vec<TokenStream2>,
+    entry: TokenStream2,
+    build_arm: TokenStream2,
+    code_arm: TokenStream2,
+}
+
+fn enum_variant_parts(
+    enum_label: &str,
+    vi: usize,
+    variant: &syn::Variant,
+    every_str_a_color: Option<Span>,
+    colors_a_str: &mut bool,
+) -> syn::Result<VariantParts> {
+    if let Some(attr) = variant
+        .attrs
+        .iter()
+        .find(|a| a.path().is_ident("story_arg"))
+    {
+        return Err(syn::Error::new_spanned(
+            attr,
+            "#[story_arg(...)] goes on the enum or a variant's field, not on the variant",
+        ));
+    }
+    let v_ident = &variant.ident;
+    let v_name = v_ident.to_string();
+    let qualified = format!("{enum_label}::{v_name}");
+
+    let mut decls = Vec::new();
+    let mut unpack_pats = Vec::new();
+    let mut unpack_sets = Vec::new();
+    let mut lets = Vec::new();
+    let mut v_args = Vec::new();
+    let mut build_fields = Vec::new();
+    let mut code_pats = Vec::new();
+    let mut code_calls = Vec::new();
+
+    for (fi, field) in variant.fields.iter().enumerate() {
+        let name = field
+            .ident
+            .as_ref()
+            .map_or_else(|| fi.to_string(), arg_name);
+        let kind = resolve_field_kind(field, &name, every_str_a_color, colors_a_str)?;
+        let ty = &field.ty;
+        let slot = format_ident!("__slot_{vi}_{fi}");
+        let pat = format_ident!("__f_{fi}");
+        let start = format_ident!("__start_{vi}_{fi}");
+        decls.push(
+            quote!(let mut #slot: ::core::option::Option<#ty> = ::core::option::Option::None;),
+        );
+        unpack_sets.push(quote!(#slot = ::core::option::Option::Some(#pat);));
+        let default_expr = quote_spanned!(ty.span()=> <#ty as ::core::default::Default>::default());
+        lets.push(quote!(let #start: #ty = #slot.unwrap_or_else(|| #default_expr);));
+
+        let code_val = if matches!(kind, FieldKind::Skip) {
+            quote!(#pat)
+        } else {
+            quote!(&theoria::__private::AsCode(#pat))
+        };
+
+        let value_expr = if matches!(kind, FieldKind::Skip) {
+            quote!(::core::clone::Clone::clone(&#start))
+        } else {
+            let label = type_label(ty);
+            let build = field_build(&name, &label, ty, &start, &kind);
+            let (read, arg) = (
+                format_ident!("__read_{vi}_{fi}"),
+                format_ident!("__arg_{vi}_{fi}"),
+            );
+            let described =
+                doc_text(&field.attrs).map(|doc| quote!(let #arg = #arg.with_description(#doc);));
+            lets.push(quote! {
+                let (#read, #arg) = #build;
+                #described
+            });
+            v_args.push(arg);
+            quote!(theoria::__private::read(#read))
+        };
+
+        if let Some(member) = &field.ident {
+            let debug_name = member.to_string();
+            unpack_pats.push(quote!(#member: #pat));
+            build_fields.push(quote!(#member: #value_expr));
+            code_pats.push(quote!(#member: #pat));
+            code_calls.push(quote!(.field(#debug_name, #code_val)));
+        } else {
+            unpack_pats.push(quote!(#pat));
+            build_fields.push(value_expr);
+            code_pats.push(quote!(#pat));
+            code_calls.push(quote!(.field(#code_val)));
         }
+    }
 
-        #[automatically_derived]
-        impl theoria::__private::Struct for #ident {
-            const LABEL: &'static str = #label;
-        }
+    let (unpack_arm, build_arm, code_arm) = match &variant.fields {
+        syn::Fields::Unit => (
+            quote!(Self::#v_ident => #vi),
+            quote!(#vi => Self::#v_ident),
+            quote!(Self::#v_ident => f.write_str(#qualified)),
+        ),
+        syn::Fields::Unnamed(_) => (
+            quote!(Self::#v_ident(#(#unpack_pats),*) => { #(#unpack_sets)* #vi }),
+            quote!(#vi => Self::#v_ident(#(#build_fields),*)),
+            quote!(Self::#v_ident(#(#code_pats),*) => f.debug_tuple(#qualified)#(#code_calls)*.finish()),
+        ),
+        syn::Fields::Named(_) => (
+            quote!(Self::#v_ident { #(#unpack_pats),* } => { #(#unpack_sets)* #vi }),
+            quote!(#vi => Self::#v_ident { #(#build_fields),* }),
+            quote!(Self::#v_ident { #(#code_pats),* } => f.debug_struct(#qualified)#(#code_calls)*.finish()),
+        ),
+    };
 
-        #seeded
-
-        #[automatically_derived]
-        impl theoria::StoryArg for #ident {
-            type Value = Self;
-            type Init = Self;
-
-            fn bind(signal: theoria::__private::Signal<Self>) -> Self {
-                theoria::__private::read(signal)
-            }
-        }
-
-        #[automatically_derived]
-        impl theoria::__private::Plain for #ident {
-            fn arg(
-                name: &'static str,
-                ty: &'static str,
-                start: Self,
-            ) -> (theoria::__private::Signal<Self>, theoria::Arg) {
-                #(#lets)*
-                theoria::__private::group(name, ty, ::std::vec![#(#args),*], move || Self {
-                    #(#values),*
-                })
-            }
-        }
+    Ok(VariantParts {
+        decls,
+        unpack_arm,
+        lets,
+        entry: quote!((#v_name, ::std::vec![#(#v_args),*])),
+        build_arm,
+        code_arm,
     })
+}
+
+fn story_arg_enum(
+    input: &DeriveInput,
+    data: &syn::DataEnum,
+    opts: ItemOptions,
+) -> syn::Result<TokenStream2> {
+    let ident = &input.ident;
+    let label = ident.to_string();
+    if data.variants.is_empty() {
+        return Err(syn::Error::new_spanned(
+            ident,
+            "derive(StoryArg) takes an enum with at least one variant",
+        ));
+    }
+
+    let mut colors_a_str = false;
+    let mut parts = Vec::with_capacity(data.variants.len());
+    for (vi, variant) in data.variants.iter().enumerate() {
+        parts.push(enum_variant_parts(
+            &label,
+            vi,
+            variant,
+            opts.color,
+            &mut colors_a_str,
+        )?);
+    }
+    if let Some(color) = opts.color
+        && !colors_a_str
+    {
+        return Err(syn::Error::new(
+            color,
+            format!("`{ident}` has no `&'static str` field to make a color"),
+        ));
+    }
+
+    let decls: Vec<_> = parts.iter().flat_map(|p| &p.decls).collect();
+    let unpack_arms: Vec<_> = parts.iter().map(|p| &p.unpack_arm).collect();
+    let lets: Vec<_> = parts.iter().flat_map(|p| &p.lets).collect();
+    let entries: Vec<_> = parts.iter().map(|p| &p.entry).collect();
+    let build_arms: Vec<_> = parts.iter().map(|p| &p.build_arm).collect();
+    let code_arms: Vec<_> = parts.iter().map(|p| &p.code_arm).collect();
+
+    Ok(story_arg_traits(
+        ident,
+        &label,
+        opts.seed,
+        &quote! {
+            match self {
+                #(#code_arms,)*
+            }
+        },
+        &quote! {
+            #(#decls)*
+            let __start_variant: usize = match start {
+                #(#unpack_arms,)*
+            };
+            #(#lets)*
+            theoria::__private::variant(
+                name,
+                ty,
+                __start_variant,
+                ::std::vec![#(#entries),*],
+                move |__selected| match __selected {
+                    #(#build_arms,)*
+                    _ => ::core::unreachable!("selected variant is in range"),
+                },
+            )
+        },
+    ))
 }
 
 /// The body's source text (braces stripped) as a string literal, for "show
@@ -864,18 +1104,76 @@ mod tests {
 
     fn kinds(item: TokenStream2) -> Vec<FieldKind> {
         let input: DeriveInput = syn::parse2(item).expect("a parsable item");
-        let fields = named_fields(&input).unwrap_or_else(|e| panic!("refused: {e}"));
-        field_kinds(&input, fields).unwrap_or_else(|e| panic!("refused: {e}"))
+        let Data::Struct(syn::DataStruct {
+            fields: syn::Fields::Named(fields),
+            ..
+        }) = &input.data
+        else {
+            panic!("expected a struct with named fields");
+        };
+        field_kinds(&input, &fields.named).unwrap_or_else(|e| panic!("refused: {e}"))
     }
 
     #[test]
-    fn the_derive_refuses_an_enum() {
+    fn the_derive_refuses_an_empty_enum() {
         let err = refused(quote!(
-            enum Theme {
-                Day,
+            enum Empty {}
+        ));
+        assert!(err.contains("at least one variant"), "got: {err}");
+    }
+
+    #[test]
+    fn the_derive_refuses_a_union() {
+        let err = refused(quote!(
+            union Raw {
+                a: u8,
             }
         ));
-        assert!(err.contains("named fields"), "got: {err}");
+        assert!(err.contains("named fields or an enum"), "got: {err}");
+    }
+
+    #[test]
+    fn the_derive_refuses_a_generic_enum() {
+        let err = refused(quote!(
+            enum Choice<T> {
+                One(T),
+            }
+        ));
+        assert!(err.contains("no generic parameters"), "got: {err}");
+    }
+
+    #[test]
+    fn the_derive_refuses_story_arg_on_a_variant() {
+        let err = refused(quote!(
+            enum Code {
+                #[story_arg(lines)]
+                Text(String),
+            }
+        ));
+        assert!(err.contains("not on the variant"), "got: {err}");
+    }
+
+    #[test]
+    fn a_color_enum_with_no_str_field_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(color)]
+            enum Code {
+                Plain,
+                Text(String),
+            }
+        ));
+        assert!(err.contains("no `&'static str` field"), "got: {err}");
+    }
+
+    #[test]
+    fn a_color_field_in_a_color_enum_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(color)]
+            enum Swatch {
+                Named(#[story_arg(color)] &'static str),
+            }
+        ));
+        assert!(err.contains("`0` is already a color"), "got: {err}");
     }
 
     #[test]

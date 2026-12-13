@@ -7,7 +7,7 @@
 use leptos::prelude::*;
 
 use super::Markdown;
-use crate::{Arg, ArgControl, Bounded, ChoiceControl, Color, ListControl};
+use crate::{Arg, ArgControl, Bounded, ChoiceControl, Color, ListControl, VariantControl};
 
 /// A number input's starting `value`: the arg, or none for one that is not
 /// finite, since the input rejects `NaN` and `inf` and would log a warning.
@@ -256,13 +256,17 @@ fn row(arg: Arg) -> AnyView {
 fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
     let (name, ty, control, switch) = (arg.name(), arg.ty(), arg.control(), arg.switch());
     let rows = arg.rows();
-    let group = matches!(control, ArgControl::Group(_) | ArgControl::List(_));
+    let group = matches!(
+        control,
+        ArgControl::Group(_) | ArgControl::List(_) | ArgControl::Variant(_)
+    );
     let body = move || match control {
         ArgControl::Group(group) => {
             let rows = group.args().into_iter().map(row).collect::<Vec<_>>();
             view! { <div class="control-fields">{rows}</div> }.into_any()
         }
         ArgControl::List(list) => list_body(name, list).into_any(),
+        ArgControl::Variant(variant) => variant_body(name, variant).into_any(),
         control => {
             view! { <div class="control-input">{widget(name, control, rows)}</div> }.into_any()
         }
@@ -310,6 +314,49 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
         </div>
     }
     .into_any()
+}
+
+/// An enum's variant menu and the chosen variant's fields.
+fn variant_body(name: &'static str, variant: VariantControl) -> impl IntoView {
+    let start = variant.selected.get_untracked();
+    let options = variant
+        .labels()
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| {
+            view! {
+                <option
+                    value=index.to_string()
+                    selected=index == start
+                    prop:selected=move || variant.selected() == index
+                >
+                    {label}
+                </option>
+            }
+        })
+        .collect::<Vec<_>>();
+    let fields = move || {
+        let args = variant.args();
+        (!args.is_empty()).then(|| {
+            let rows = args.into_iter().map(row).collect::<Vec<_>>();
+            view! { <div class="control-fields">{rows}</div> }
+        })
+    };
+    view! {
+        <div class="control-input">
+            <select
+                aria-label=name
+                on:change=move |ev| {
+                    if let Some(index) = parse(&ev) {
+                        variant.select(index);
+                    }
+                }
+            >
+                {options}
+            </select>
+        </div>
+        {fields}
+    }
 }
 
 /// A list's items, each a group with a Remove button, and an Add button.
@@ -444,8 +491,8 @@ fn widget(name: &'static str, control: ArgControl, rows: Option<u16>) -> AnyView
         ArgControl::Bounded(s) => bounded_widget(name, s).into_any(),
         ArgControl::Color(s) => color_widget(name, s).into_any(),
         ArgControl::Choice(choice) => choice_widget(name, choice).into_any(),
-        ArgControl::Group(_) | ArgControl::List(_) => {
-            unreachable!("`row` draws a group's args and a list's items")
+        ArgControl::Group(_) | ArgControl::List(_) | ArgControl::Variant(_) => {
+            unreachable!("`row` draws a group's args, a list's items, and a variant's menu")
         }
     }
 }

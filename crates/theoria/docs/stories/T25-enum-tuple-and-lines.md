@@ -27,12 +27,12 @@ code a site can paste.
         `color`, `length`, or `skip`, or on the struct, is refused by the
         derive; on a field that is not text it is a compile error at the
         field
-- **T25.1 — an enum** (to do)
-  - [ ] `#[derive(StoryArg)]` on an enum: a menu of its variants, then the
+- **T25.1 — an enum** ✅
+  - [x] `#[derive(StoryArg)]` on an enum: a menu of its variants, then the
         chosen variant's fields as controls; a variant with no fields is a
         plain choice
-  - [ ] each variant keeps its fields' values while another is chosen
-  - [ ] its Copy text is the code a site writes (`Code::Html("..")`)
+  - [x] each variant keeps its fields' values while another is chosen
+  - [x] its Copy text is the code a site writes (`Code::Html("..")`)
 - **T25.2 — a pair** (to do)
   - [ ] a `(A, B)` of field types is an arg or a field, a group of two
         controls, and its Copy text is `("Shell", ..)`

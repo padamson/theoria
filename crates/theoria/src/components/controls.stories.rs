@@ -234,6 +234,46 @@ fn knobs_list(tabs: Signal<Vec<Tab>>) -> impl IntoView {
     }
 }
 
+/// An enum arg for `knobs_enum`, with unit, tuple, and struct variants.
+#[derive(Clone, Debug, StoryArg)]
+enum Code {
+    /// No snippet at all.
+    Plain,
+    /// Plain text, drawn in a box of several lines.
+    Text(#[story_arg(lines)] String),
+    /// A titled snippet.
+    Titled {
+        /// Heading above the snippet.
+        label: String,
+        /// The snippet body.
+        #[story_arg(lines)]
+        body: String,
+    },
+}
+
+/// An **enum** arg: `Code` derives `StoryArg`, so a menu picks the variant
+/// and the chosen variant's fields sit under it. Each variant keeps its
+/// fields while another is chosen, and **Copy** shows the value qualified
+/// with the enum's name (`Code::Text(..)`).
+#[story(name = "Knobs · enum", code = Code::Text("cargo test".into()))]
+fn knobs_enum(code: Signal<Code>) -> impl IntoView {
+    view! {
+        <div class="k-enum">
+            {move || match code.get() {
+                Code::Plain => view! { <p>"Plain"</p> }.into_any(),
+                Code::Text(text) => view! { <pre><code>{text}</code></pre> }.into_any(),
+                Code::Titled { label, body } => view! {
+                    <div>
+                        <h4>{label}</h4>
+                        <pre><code>{body}</code></pre>
+                    </div>
+                }
+                .into_any(),
+            }}
+        </div>
+    }
+}
+
 pub fn stories() -> Vec<Story> {
     vec![
         knobs(),
@@ -244,6 +284,7 @@ pub fn stories() -> Vec<Story> {
         knobs_labelled_choice(),
         knobs_struct(),
         knobs_list(),
+        knobs_enum(),
         // At the panel's width, with a name and a type too long for one line.
         Story::new("Controls · panel", || {
             view! {

@@ -85,10 +85,65 @@ pub enum ArgControl {
     /// A struct that derives [`StoryArg`](trait@StoryArg), drawn as one
     /// control per field under the arg's name.
     Group(GroupControl),
-    /// A `Vec` of a struct that derives [`StoryArg`](trait@StoryArg), drawn
-    /// as a list: one group per item, each with a Remove button, and an Add
-    /// button after them.
+    /// A `Vec` of a struct or enum that derives [`StoryArg`](trait@StoryArg),
+    /// drawn as a list: one group per item, each with a Remove button, and an
+    /// Add button after them.
     List(ListControl),
+    /// An enum that derives [`StoryArg`](trait@StoryArg), drawn as a menu of
+    /// its variants followed by the selected variant's fields.
+    Variant(VariantControl),
+}
+
+/// An enum arg's variants and selection: a menu of variant names, and the
+/// args of each variant's fields.
+#[derive(Clone, Copy)]
+pub struct VariantControl {
+    variants: StoredValue<Vec<(&'static str, Vec<Arg>)>>,
+    selected: Signal<usize>,
+    select: Callback<usize>,
+}
+
+impl VariantControl {
+    /// Each variant's name, in order.
+    #[must_use]
+    pub fn labels(&self) -> Vec<&'static str> {
+        self.variants
+            .with_value(|variants| variants.iter().map(|(name, _)| *name).collect())
+    }
+
+    /// The selected variant's index, tracked like a signal's `get`.
+    #[must_use]
+    pub fn selected(&self) -> usize {
+        self.selected.get()
+    }
+
+    /// Select the variant at `index`. An index past the last variant is
+    /// ignored.
+    pub fn select(&self, index: usize) {
+        self.select.run(index);
+    }
+
+    /// The selected variant's args, in order (empty for a unit variant),
+    /// tracked like a signal's `get`.
+    #[must_use]
+    pub fn args(&self) -> Vec<Arg> {
+        let index = self.selected.get();
+        self.variants
+            .with_value(|variants| variants[index].1.clone())
+    }
+
+    /// The selected variant's arg called `name`, if it has one.
+    #[must_use]
+    pub fn arg(&self, name: &str) -> Option<Arg> {
+        let index = self.selected.get();
+        self.variants
+            .with_value(|variants| find_arg(&variants[index].1, name))
+    }
+
+    /// Every variant's name and args, in order.
+    pub(crate) fn variants(&self) -> Vec<(&'static str, Vec<Arg>)> {
+        self.variants.get_value()
+    }
 }
 
 /// The args of a group, such as one per field of a struct that derives
@@ -756,10 +811,16 @@ impl Arg {
         if let Some(resets) = self.resets {
             resets.track();
         }
-        if let ArgControl::Group(group) = self.control {
-            group
+        match self.control {
+            ArgControl::Group(group) => group
                 .args
-                .with_value(|args| args.iter().for_each(Arg::track_reset));
+                .with_value(|args| args.iter().for_each(Arg::track_reset)),
+            ArgControl::Variant(variant) => variant.variants.with_value(|variants| {
+                for (_, args) in variants {
+                    args.iter().for_each(Arg::track_reset);
+                }
+            }),
+            _ => {}
         }
     }
 }
@@ -935,6 +996,50 @@ pub mod __private {
         (value, Arg::group(name, ty, args).showing(value))
     }
 
+    /// The enum's value, read from the selected variant and its fields'
+    /// signals, and the variant control over them.
+    pub fn variant<T: Struct + Send + Sync + 'static>(
+        name: &'static str,
+        ty: &'static str,
+        start: usize,
+        variants: Vec<(&'static str, Vec<Arg>)>,
+        value: impl Fn(usize) -> T + Send + Sync + 'static,
+    ) -> (Signal<T>, Arg) {
+        let len = variants.len();
+        let selected = RwSignal::new(start);
+        let stored = StoredValue::new(variants);
+        let control = super::VariantControl {
+            variants: stored,
+            selected: selected.into(),
+            select: Callback::new(move |index: usize| {
+                selected.maybe_update(|current| {
+                    let changed = index < len && index != *current;
+                    if changed {
+                        *current = index;
+                    }
+                    changed
+                });
+            }),
+        };
+        let reset = Callback::new(move |()| {
+            selected.maybe_update(|current| {
+                let edited = *current != start;
+                if edited {
+                    *current = start;
+                }
+                edited
+            });
+            stored.with_value(|variants| {
+                for (_, args) in variants {
+                    args.iter().for_each(Arg::reset);
+                }
+            });
+        });
+        let value = Signal::derive(move || value(selected.get()));
+        let arg = Arg::of_args(name, ty, ArgControl::Variant(control), reset);
+        (value, arg.showing(value))
+    }
+
     /// How a value is shown in the panel's Copy box. Matches `{:#?}` for
     /// leaves, structs, `Option`, and `Vec`, and lets derived enums qualify
     /// their variant names without touching the user's `Debug`.
@@ -974,26 +1079,25 @@ pub mod __private {
         }
     }
 
-    /// A struct that derives `StoryArg`, which an `Option` or a `Vec` can
-    /// hold, and whose value the panel shows as [`Code`] writes it.
+    /// A struct or enum that derives `StoryArg`, which an `Option` or a `Vec`
+    /// can hold, and whose value the panel shows as [`Code`] writes it.
     #[diagnostic::on_unimplemented(
         message = "an `Option` or a `Vec` of `{Self}` has no control",
-        label = "not a struct that derives StoryArg",
-        note = "an `Option` or a `Vec` arg or field holds a struct that derives StoryArg"
+        label = "not a struct or enum that derives StoryArg",
+        note = "an `Option` or a `Vec` arg or field holds a struct or enum that derives StoryArg"
     )]
     pub trait Struct: std::fmt::Debug + Code {
-        /// The struct's name, which each item of a list of it shows as its
-        /// type.
+        /// The type's name, which each item of a list of it shows as its type.
         const LABEL: &'static str;
     }
 
-    /// A struct with `#[story_arg(seed = ...)]`, which an `Option` of it
-    /// starts its fields at when it starts at `None`, and a `Vec` of it
+    /// A struct or enum with `#[story_arg(seed = ...)]`, which an `Option` of
+    /// it starts its fields at when it starts at `None`, and a `Vec` of it
     /// starts an item it adds at.
     #[diagnostic::on_unimplemented(
         message = "an `Option` or a `Vec` of `{Self}` needs a seed for its fields",
         label = "`{Self}` has no seed",
-        note = "give the struct #[story_arg(seed = ...)], where an `Option` of it starts its fields when it starts at `None`, and a list starts an item it adds"
+        note = "give the type #[story_arg(seed = ...)], where an `Option` of it starts its fields when it starts at `None`, and a list starts an item it adds"
     )]
     pub trait Seeded: Sized {
         fn seed() -> Self;
@@ -1183,6 +1287,44 @@ pub mod __private {
 /// #[story]
 /// fn widths(widths: Vec<f64>) -> impl IntoView {
 ///     view! { <p>{widths.len()}</p> }
+/// }
+/// ```
+///
+/// An enum that derives `StoryArg` (and `Clone` and `Debug`) is a menu of
+/// its variants followed by the chosen variant's fields, with unit, tuple,
+/// and struct variants supported. Fields of any variant other than the
+/// start one begin at `Default::default()`, and each variant keeps its
+/// fields while another is chosen. The Copy text qualifies each variant
+/// with the enum's name (`Code::Html(..)`).
+///
+/// ```
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// #[story_arg(seed = Code::Plain)]
+/// enum Code {
+///     Plain,
+///     Text(#[story_arg(lines)] String),
+///     Html(String),
+/// }
+///
+/// #[story(code = Code::Text("cargo test".into()))]
+/// fn snippet(code: Signal<Code>) -> impl IntoView {
+///     view! { <pre>{move || format!("{:?}", code.get())}</pre> }
+/// }
+/// ```
+///
+/// An enum variant whose field type does not implement `Default` does not
+/// compile:
+///
+/// ```compile_fail,E0277
+/// use theoria::{Choice, StoryArg};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// enum Kind {
+///     Plain,
+///     Picked(Choice<&'static str>),
 /// }
 /// ```
 ///
@@ -3969,6 +4111,284 @@ mod list_tests {
         Owner::new().with(|| {
             let code = bar_tabs(&bar()).code().map(|code| code.get_untracked());
             assert_eq!(code, None);
+        });
+    }
+}
+
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod enum_tests {
+    use super::*;
+
+    #[derive(Clone, Debug, StoryArg)]
+    #[story_arg(seed = Code::Plain)]
+    enum Code {
+        Plain,
+        Text(
+            /// Lines of plain text.
+            #[story_arg(lines = 6)]
+            String,
+        ),
+        Html(String),
+        Custom {
+            label: &'static str,
+            #[story_arg(skip)]
+            version: u32,
+        },
+    }
+
+    #[story(code = Code::Text("cargo test".into()))]
+    fn snippet(code: Signal<Code>) -> impl IntoView {
+        view! {
+            <p>
+                {move || match code.get() {
+                    Code::Plain => "plain".to_string(),
+                    Code::Text(text) => format!("text:{text}"),
+                    Code::Html(html) => format!("html:{html}"),
+                    Code::Custom { label, version } => format!("custom:{label}:{version}"),
+                }}
+            </p>
+        }
+    }
+
+    fn variant_of(story: &Story, name: &str) -> VariantControl {
+        let ArgControl::Variant(variant) = story.arg(name).unwrap().control() else {
+            panic!("`{name}` did not get the variant control");
+        };
+        variant
+    }
+
+    fn text_of(arg: Arg) -> RwSignal<String> {
+        let ArgControl::Text(text) = arg.control() else {
+            panic!("`{}` did not get a text control", arg.name());
+        };
+        text
+    }
+
+    #[test]
+    fn an_enum_arg_starts_at_its_given_variant_and_values() {
+        let dom = leptotes::dom(|| {
+            let story = snippet();
+            let code = variant_of(&story, "code");
+            assert_eq!(code.labels(), ["Plain", "Text", "Html", "Custom"]);
+            assert_eq!(code.selected(), 1);
+            assert_eq!(code.args().len(), 1);
+            assert_eq!(code.arg("0").map(|arg| arg.name()), Some("0"));
+            story.view()
+        });
+        assert_eq!(dom.find("p").text(), "text:cargo test", "{dom}");
+    }
+
+    #[test]
+    fn a_variant_field_with_lines_and_doc_comment_keeps_rows_and_description() {
+        Owner::new().with(|| {
+            let story = snippet();
+            let field = variant_of(&story, "code").arg("0").expect("tuple field 0");
+            assert_eq!(field.rows(), Some(6));
+            assert_eq!(field.description(), Some("Lines of plain text."));
+        });
+    }
+
+    #[test]
+    fn switching_variants_starts_another_variants_fields_at_default() {
+        let dom = leptotes::dom(|| {
+            let story = snippet();
+            let code = variant_of(&story, "code");
+            code.select(3);
+            story.view()
+        });
+        assert_eq!(dom.find("p").text(), "custom::0", "{dom}");
+    }
+
+    #[test]
+    fn switching_variants_keeps_each_variants_edited_fields() {
+        let dom = leptotes::dom(|| {
+            let story = snippet();
+            let code = variant_of(&story, "code");
+            text_of(code.arg("0").unwrap()).set("edited text".into());
+            code.select(2);
+            text_of(code.arg("0").unwrap()).set("<b>hi</b>".into());
+            code.select(1);
+            assert_eq!(
+                text_of(code.arg("0").unwrap()).get_untracked(),
+                "edited text"
+            );
+            code.select(2);
+            story.view()
+        });
+        assert_eq!(dom.find("p").text(), "html:<b>hi</b>", "{dom}");
+    }
+
+    #[test]
+    fn selecting_an_out_of_range_variant_is_ignored() {
+        Owner::new().with(|| {
+            let story = snippet();
+            let code = variant_of(&story, "code");
+            code.select(code.labels().len());
+            assert_eq!(code.selected(), 1);
+        });
+    }
+
+    #[test]
+    fn resetting_an_enum_arg_triggers_track_reset() {
+        Owner::new().with(|| {
+            let story = snippet();
+            let arg = story.arg("code").unwrap();
+            let runs = StoredValue::new(0usize);
+            let watcher = Memo::new(move |_| {
+                arg.track_reset();
+                runs.update_value(|count| *count += 1);
+            });
+            watcher.get();
+            arg.reset();
+            watcher.get();
+            assert_eq!(runs.get_value(), 2);
+        });
+    }
+
+    #[test]
+    fn resetting_an_enum_arg_puts_back_the_start_variant_and_every_variants_fields() {
+        Owner::new().with(|| {
+            let story = snippet();
+            let arg = story.arg("code").unwrap();
+            let code = variant_of(&story, "code");
+            text_of(code.arg("0").unwrap()).set("changed".into());
+            code.select(2);
+            text_of(code.arg("0").unwrap()).set("<b>x</b>".into());
+
+            arg.reset();
+
+            assert_eq!(code.selected(), 1);
+            assert_eq!(
+                text_of(code.arg("0").unwrap()).get_untracked(),
+                "cargo test"
+            );
+            code.select(2);
+            assert_eq!(text_of(code.arg("0").unwrap()).get_untracked(), "");
+        });
+    }
+
+    #[test]
+    fn an_enum_args_copy_code_qualifies_each_variant_with_the_type_name() {
+        Owner::new().with(|| {
+            let story = snippet();
+            let code_sig = story.arg("code").unwrap().code().expect("code");
+            let code = variant_of(&story, "code");
+            assert_eq!(
+                code_sig.get_untracked(),
+                "Code::Text(\n    \"cargo test\",\n)"
+            );
+
+            code.select(0);
+            assert_eq!(code_sig.get_untracked(), "Code::Plain");
+
+            code.select(3);
+            text_of(code.arg("label").unwrap()).set("Shell".into());
+            assert_eq!(
+                code_sig.get_untracked(),
+                "Code::Custom {\n    label: \"Shell\",\n    version: 0,\n}"
+            );
+        });
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Card {
+        title: &'static str,
+        code: Code,
+    }
+
+    #[story(card = Card { title: "Demo", code: Code::Html("<b>hi</b>".into()) })]
+    fn card_story(card: Card) -> impl IntoView {
+        view! { <p>{card.title}</p> }
+    }
+
+    #[test]
+    fn an_enum_field_inside_a_struct_has_no_code_and_qualifies_in_the_structs_code() {
+        Owner::new().with(|| {
+            let story = card_story();
+            let ArgControl::Group(fields) = story.arg("card").unwrap().control() else {
+                panic!("`card` is not a group");
+            };
+            assert!(fields.arg("code").unwrap().code().is_none());
+            assert_eq!(
+                story.arg("card").unwrap().code().unwrap().get_untracked(),
+                "Card {\n    title: \"Demo\",\n    code: Code::Html(\n        \"<b>hi</b>\",\n    ),\n}"
+            );
+        });
+    }
+
+    #[story(maybe = None, items = vec![Code::Html("<b>a</b>".into())])]
+    fn containers(maybe: Signal<Option<Code>>, items: Signal<Vec<Code>>) -> impl IntoView {
+        view! { <p>{move || maybe.get().is_some()}{move || items.get().len()}</p> }
+    }
+
+    #[test]
+    fn option_and_vec_of_a_seeded_enum_work_and_format_qualified_code() {
+        Owner::new().with(|| {
+            let story = containers();
+            let maybe = story.arg("maybe").unwrap();
+            assert_eq!(maybe.code().unwrap().get_untracked(), "None");
+            maybe.switch().unwrap().set(true);
+            assert_eq!(
+                maybe.code().unwrap().get_untracked(),
+                "Some(\n    Code::Plain,\n)"
+            );
+
+            let items_arg = story.arg("items").unwrap();
+            let ArgControl::List(list) = items_arg.control() else {
+                panic!("`items` is not a list");
+            };
+            list.add();
+            assert_eq!(
+                items_arg.code().unwrap().get_untracked(),
+                "[\n    Code::Html(\n        \"<b>a</b>\",\n    ),\n    Code::Plain,\n]"
+            );
+        });
+    }
+
+    #[story(code = Code::Custom { label: "Start", version: 7 })]
+    fn custom_start(code: Code) -> impl IntoView {
+        view! {
+            <p>
+                {match code {
+                    Code::Custom { label, version } => format!("{label}:{version}"),
+                    _ => String::new(),
+                }}
+            </p>
+        }
+    }
+
+    #[test]
+    fn a_start_variant_keeps_its_skipped_field_value() {
+        let dom = leptotes::dom(|| {
+            let story = custom_start();
+            assert_eq!(
+                story.arg("code").unwrap().code().unwrap().get_untracked(),
+                "Code::Custom {\n    label: \"Start\",\n    version: 7,\n}"
+            );
+            story.view()
+        });
+        assert_eq!(dom.find("p").text(), "Start:7", "{dom}");
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    #[story_arg(color)]
+    enum Accent {
+        None,
+        Tint(&'static str),
+    }
+
+    #[story(accent = Accent::Tint("#243832"))]
+    fn accented(accent: Accent) -> impl IntoView {
+        view! { <p>{format!("{accent:?}")}</p> }
+    }
+
+    #[test]
+    fn a_color_enum_makes_its_str_fields_colors() {
+        Owner::new().with(|| {
+            let story = accented();
+            let field = variant_of(&story, "accent").arg("0").expect("tuple field");
+            assert!(matches!(field.control(), ArgControl::Color(_)));
         });
     }
 }

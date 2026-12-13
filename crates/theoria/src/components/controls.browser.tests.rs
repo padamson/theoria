@@ -626,3 +626,83 @@ async fn reset_draws_the_start_items_again_at_their_start_values() {
         "{page}"
     );
 }
+
+#[derive(Clone, Debug, StoryArg)]
+enum Code {
+    Plain,
+    Text(#[story_arg(lines)] String),
+    Custom { label: String, bold: bool },
+}
+
+#[story(code = Code::Text("cargo test".into()))]
+fn code_story(code: Signal<Code>) -> impl IntoView {
+    view! {
+        <p class="stage">
+            {move || match code.get() {
+                Code::Plain => "plain".to_string(),
+                Code::Text(text) => format!("text:{text}"),
+                Code::Custom { label, bold } => format!("custom:{label}:{bold}"),
+            }}
+        </p>
+    }
+}
+
+#[wasm_bindgen_test]
+async fn choosing_another_variant_swaps_its_fields_and_reaches_the_story() {
+    let page = story_panel(code_story()).await;
+
+    page.find(r#"select[aria-label="code"]"#).choose("2").await;
+    page.find(r#"input[aria-label="label"]"#)
+        .type_text("Shell")
+        .await;
+    assert_eq!(page.find(".stage").text(), "custom:Shell:false", "{page}");
+
+    page.find(r#"select[aria-label="code"]"#).choose("0").await;
+    assert_eq!(page.count(".control-fields"), 0, "{page}");
+    assert_eq!(page.find(".stage").text(), "plain", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn switching_back_to_a_variant_keeps_its_edited_fields() {
+    let page = story_panel(code_story()).await;
+    page.find(r#"textarea[aria-label="0"]"#)
+        .type_text("cargo run\ncargo test")
+        .await;
+
+    page.find(r#"select[aria-label="code"]"#).choose("0").await;
+    page.find(r#"select[aria-label="code"]"#).choose("1").await;
+
+    assert_eq!(
+        page.find(r#"textarea[aria-label="0"]"#).value(),
+        "cargo run\ncargo test",
+        "{page}"
+    );
+    assert_eq!(
+        page.find(".stage").text_content(),
+        "text:cargo run\ncargo test",
+        "{page}"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn resetting_an_enum_arg_restores_its_menu_and_field_in_the_panel() {
+    let page = story_panel(code_story()).await;
+    page.find(r#"textarea[aria-label="0"]"#)
+        .type_text("edited")
+        .await;
+    page.find(r#"select[aria-label="code"]"#).choose("0").await;
+
+    page.find(".theoria-reset").click().await;
+
+    assert_eq!(
+        page.find(r#"select[aria-label="code"]"#).value(),
+        "1",
+        "{page}"
+    );
+    assert_eq!(
+        page.find(r#"textarea[aria-label="0"]"#).value(),
+        "cargo test",
+        "{page}"
+    );
+    assert_eq!(page.find(".stage").text(), "text:cargo test", "{page}");
+}

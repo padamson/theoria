@@ -6,7 +6,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use leptos::prelude::*;
 
-use crate::{Arg, ArgControl, Bounded, Color, Stories, Story};
+use crate::{Arg, ArgControl, Bounded, Color, Stories, Story, VariantControl};
 
 /// A control whose edit did not redraw its story's stage in
 /// [`Stories::sweep_controls`], which is what a story shows when it reads the
@@ -75,7 +75,7 @@ fn sweep_story(story: Story) -> Vec<Unchanged> {
     Owner::new().with(|| {
         let mut targets = Vec::new();
         for arg in story.args() {
-            targets_of(*arg, "", &[], &mut targets);
+            targets_of(*arg, "", &[], &[], &mut targets);
         }
         // The stage draws the story in a reactive closure. A memo that
         // renders it reruns for the same reads, and its value counts the
@@ -97,18 +97,27 @@ fn sweep_story(story: Story) -> Vec<Unchanged> {
 }
 
 /// A control the sweep edits, at its path: an arg with a value of its own,
-/// a switch, or a list, whose edit is its Add.
+/// a switch, a list's Add, or an enum's variant menu.
 struct Target {
     path: String,
     arg: Arg,
     /// The switches of the groups that hold it.
     switches: Vec<RwSignal<bool>>,
+    /// The enclosing enum variants that must be selected for this target to
+    /// be read.
+    variants: Vec<(VariantControl, usize)>,
 }
 
-/// Push the controls of `arg`, its path after `prefix`, under `switches`,
-/// onto `targets`: a switch before its fields, and a list's Add before its
-/// items' fields.
-fn targets_of(arg: Arg, prefix: &str, switches: &[RwSignal<bool>], targets: &mut Vec<Target>) {
+/// Push the controls of `arg`, its path after `prefix`, under `switches` and
+/// `variants`, onto `targets`: a switch before its fields, a list's Add
+/// before its items' fields, and a variant menu before each variant's fields.
+fn targets_of(
+    arg: Arg,
+    prefix: &str,
+    switches: &[RwSignal<bool>],
+    variants: &[(VariantControl, usize)],
+    targets: &mut Vec<Target>,
+) {
     let path = format!("{prefix}{}", arg.name());
     let mut inner = switches.to_vec();
     if let Some(on) = arg.switch() {
@@ -116,6 +125,7 @@ fn targets_of(arg: Arg, prefix: &str, switches: &[RwSignal<bool>], targets: &mut
             path: path.clone(),
             arg: Arg::new(arg.name(), "bool", on),
             switches: switches.to_vec(),
+            variants: variants.to_vec(),
         });
         inner.push(on);
     }
@@ -124,20 +134,31 @@ fn targets_of(arg: Arg, prefix: &str, switches: &[RwSignal<bool>], targets: &mut
         targets.push(Target {
             path: path.clone(),
             arg,
-            switches: switches.to_vec(),
+            switches: inner.clone(),
+            variants: variants.to_vec(),
         });
     }
     match control {
         ArgControl::Group(group) => {
             let prefix = format!("{path}.");
             for field in group.args() {
-                targets_of(field, &prefix, &inner, targets);
+                targets_of(field, &prefix, &inner, variants, targets);
             }
         }
         // An item is named by its place in the list (`tabs[0]`).
         ArgControl::List(list) => {
             for item in untrack(|| list.items()) {
-                targets_of(item, prefix, &inner, targets);
+                targets_of(item, prefix, &inner, variants, targets);
+            }
+        }
+        ArgControl::Variant(variant) => {
+            for (index, (variant_name, fields)) in variant.variants().into_iter().enumerate() {
+                let prefix = format!("{path}.{variant_name}.");
+                let mut inner_variants = variants.to_vec();
+                inner_variants.push((variant, index));
+                for field in fields {
+                    targets_of(field, &prefix, &inner, &inner_variants, targets);
+                }
             }
         }
         ArgControl::Bool(_)
@@ -180,8 +201,8 @@ impl Stage {
             })
     }
 
-    /// Whether an edit to `target` redraws the stage with each switch that
-    /// holds it on.
+    /// Whether an edit to `target` redraws the stage with each enclosing
+    /// switch on and each enclosing enum variant selected.
     fn redraws_switched_on(&self, target: &Target) -> bool {
         let off: Vec<_> = target
             .switches
@@ -191,7 +212,18 @@ impl Stage {
         for on in &off {
             on.set(true);
         }
+        let mut switched_variants = Vec::new();
+        for &(variant, index) in &target.variants {
+            let previous = untrack(|| variant.selected());
+            if previous != index {
+                variant.select(index);
+                switched_variants.push((variant, previous));
+            }
+        }
         let redrawn = self.redraws(target) == Some(true);
+        for (variant, previous) in switched_variants.into_iter().rev() {
+            variant.select(previous);
+        }
         for on in &off {
             on.set(false);
         }
@@ -260,6 +292,13 @@ fn edit(control: ArgControl) -> bool {
             choice.select((choice.selected() + 1) % options);
         }
         ArgControl::List(list) => list.add(),
+        ArgControl::Variant(variant) => {
+            let count = variant.variants.with_value(Vec::len);
+            if count < 2 {
+                return false;
+            }
+            variant.select((variant.selected() + 1) % count);
+        }
         ArgControl::Group(_) => unreachable!("the sweep edits a group's fields"),
     }
     true

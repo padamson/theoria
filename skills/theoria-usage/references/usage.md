@@ -14,8 +14,8 @@
   ...) -> impl IntoView`: generates `pub fn x() -> Story` with one control
   per parameter. It is `pub` whatever the function's visibility, and the
   function's attributes other than its doc comment are dropped. `T` is `bool`, `f64`, `String`, `Bounded`, `Color`,
-  `Choice<V>`, or a struct that derives `StoryArg` (or an `Option` or a
-  `Vec` of one),
+  `Choice<V>`, or a struct or enum that derives `StoryArg` (or an `Option`
+  or a `Vec` of one),
   or `Signal<T>` over
   one of them (the types that implement `theoria::StoryArg`; implement it
   only with the derive);
@@ -128,6 +128,22 @@
   `story.arg("theme")`'s `ArgControl::Group(fields)`, then
   `fields.arg("paper")`, and a nested group's the same way again
   (`fields.arg("palette")`'s `ArgControl::Group`).
+- `#[derive(Clone, Debug, StoryArg)]` on an enum (no generic parameters or
+  where clause, at least one variant) draws a menu of its variants followed
+  by the chosen variant's fields as controls: unit variants show no fields
+  under the menu, tuple variants name their fields `"0"`, `"1"`, and so on,
+  and struct variants use their field names. Each variant keeps its fields'
+  values while another is chosen, and a reset puts back the start variant
+  and every variant's fields. Fields of any variant other than the start
+  one begin at `Default::default()`, so a field type without `Default` does
+  not compile. Variant fields take the same `#[story_arg(color |
+  length(..) | lines | skip)]` options and doc comments as struct fields;
+  the enum takes `#[story_arg(seed = ...)]` for an `Option` or a `Vec` of
+  it, and `#[story_arg(color)]` for its `&'static str` fields. Copy text
+  qualifies each variant with the enum's name (`Code::Html(..)`). Its
+  control is `ArgControl::Variant(variant)`: `variant.labels()`,
+  `variant.selected()`, `variant.select(index)`, `variant.args()`, and
+  `variant.arg(name)`.
 - A `T` parameter is read inside the generated view closure, so an edit to
   it runs the whole body again (and resets any signal the body creates). A
   `Signal<T>` parameter is the arg's signal, the same one on every run,
@@ -178,14 +194,17 @@
   bounds, the next choice, another color, an item added to a list), and
   returns an `Unchanged { story, path }` for each one whose edit did not
   redraw the stage. Each field of a group is a control of its own, and so
-  is each field of each item a list starts with. `path` is the arg's name
-  for an arg, its switch, or its list's Add, and for a field, the path of
-  what holds it and the field's name (`theme.corner.radius`,
-  `tabs[0].label`). A control that did not redraw is tried again with the
-  switches that hold it on, and then with each other control edited
-  first, so a read behind another control (an `href` drawn only while
-  `link` is on, or a field behind switches that start off) counts. A control with no other value (a choice of one) is
-  skipped, and each control is reset after its edit. Run it in a native
+  is each field of each item a list starts with, and each field of every
+  variant of an enum. `path` is the arg's name for an arg, its switch, its
+  variant menu, or its list's Add, and for a field, the path of what holds
+  it and the field's name (`theme.corner.radius`, `tabs[0].label`,
+  `code.Html.0`). A control that did not redraw is tried again with the
+  switches that hold it on and the variants that hold it selected, and then
+  with each other control edited first, so a read behind another control
+  (an `href` drawn only while `link` is on, or a field behind switches that
+  start off) counts. A control with no other value (a choice or enum of
+  one) is skipped, and each control is reset after its edit. Run it in a
+  native
   test over the crate's aggregator, in a build that compiles the stories:
 
   ```rust
