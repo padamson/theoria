@@ -728,13 +728,13 @@ impl Arg {
         self.description
     }
 
-    /// The arg, showing `value` as `{:#?}` writes it.
-    pub(crate) fn showing<T: std::fmt::Debug + Send + Sync + 'static>(
+    /// The arg, showing `value` as its [`__private::Code`] writes it.
+    pub(crate) fn showing<T: __private::Code + Send + Sync + 'static>(
         mut self,
         value: Signal<T>,
     ) -> Self {
         self.code = Some(Signal::derive(move || {
-            value.with(|value| format!("{value:#?}"))
+            value.with(|value| format!("{:#?}", __private::AsCode(value)))
         }));
         self
     }
@@ -935,14 +935,53 @@ pub mod __private {
         (value, Arg::group(name, ty, args).showing(value))
     }
 
+    /// How a value is shown in the panel's Copy box. Matches `{:#?}` for
+    /// leaves, structs, `Option`, and `Vec`, and lets derived enums qualify
+    /// their variant names without touching the user's `Debug`.
+    pub trait Code {
+        fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result;
+    }
+
+    /// Formats a [`Code`] value through [`std::fmt::Debug`], so `debug_struct`,
+    /// `debug_tuple`, and `debug_list` format nested values through `Code`
+    /// with standard `{:#?}` indentation.
+    pub struct AsCode<'a, T: Code + ?Sized>(pub &'a T);
+
+    impl<T: Code + ?Sized> std::fmt::Debug for AsCode<'_, T> {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            self.0.fmt_code(f)
+        }
+    }
+
+    impl Code for &'static str {
+        fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            std::fmt::Debug::fmt(self, f)
+        }
+    }
+
+    impl<T: Code> Code for Option<T> {
+        fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                Some(value) => f.debug_tuple("Some").field(&AsCode(value)).finish(),
+                None => f.write_str("None"),
+            }
+        }
+    }
+
+    impl<T: Code> Code for Vec<T> {
+        fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_list().entries(self.iter().map(AsCode)).finish()
+        }
+    }
+
     /// A struct that derives `StoryArg`, which an `Option` or a `Vec` can
-    /// hold, and whose value the panel shows as `{:#?}` writes it.
+    /// hold, and whose value the panel shows as [`Code`] writes it.
     #[diagnostic::on_unimplemented(
         message = "an `Option` or a `Vec` of `{Self}` has no control",
         label = "not a struct that derives StoryArg",
         note = "an `Option` or a `Vec` arg or field holds a struct that derives StoryArg"
     )]
-    pub trait Struct: std::fmt::Debug {
+    pub trait Struct: std::fmt::Debug + Code {
         /// The struct's name, which each item of a list of it shows as its
         /// type.
         const LABEL: &'static str;
@@ -1249,6 +1288,12 @@ macro_rules! value_arg {
     ($ty:ty, init: $init:ty, control: $variant:ident) => {
         impl __private::Sealed for $ty {}
 
+        impl __private::Code for $ty {
+            fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                std::fmt::Debug::fmt(self, f)
+            }
+        }
+
         impl __private::Leaf for $ty {
             fn control(signal: RwSignal<$ty>) -> ArgControl {
                 ArgControl::$variant(signal)
@@ -1287,6 +1332,11 @@ value_arg!(Bounded, init: Bounded, control: Bounded);
 value_arg!(Color, init: &'static str, control: Color);
 
 impl<T> __private::Sealed for Choice<T> {}
+impl<T: std::fmt::Debug> __private::Code for Choice<T> {
+    fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self, f)
+    }
+}
 impl<T: Clone + Send + Sync + 'static> __private::Leaf for Choice<T> {
     fn control(signal: RwSignal<Self>) -> ArgControl {
         let labels = signal.with_untracked(|choice| {
@@ -3574,6 +3624,47 @@ mod derive_tests {
             assert_eq!(
                 code(&glowing_from_the_start(), "glow"),
                 "Some(\n    Shade {\n        ink: \"#243832\",\n        depth: 2.0,\n    },\n)"
+            );
+        });
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Sample {
+        on: bool,
+        count: f64,
+        title: String,
+        tag: &'static str,
+        size: Bounded,
+        ink: Color,
+        mode: Choice<&'static str>,
+        #[story_arg(skip)]
+        version: u32,
+    }
+
+    fn sample_value() -> Sample {
+        Sample {
+            on: true,
+            count: 2.5,
+            title: "Hello".into(),
+            tag: "v1",
+            size: Bounded::new(1.0).min(0.0).max(2.0),
+            ink: Color::from("#243832"),
+            mode: Choice::coded([("Mode::Fast", "fast"), ("Mode::Safe", "safe")]),
+            version: 7,
+        }
+    }
+
+    #[story(sample = sample_value())]
+    fn sample_story(sample: Sample) -> impl IntoView {
+        view! { <p>{sample.title}</p> }
+    }
+
+    #[test]
+    fn a_struct_with_every_leaf_and_skipped_field_shows_pretty_debug_code() {
+        Owner::new().with(|| {
+            assert_eq!(
+                code(&sample_story(), "sample"),
+                format!("{:#?}", sample_value()),
             );
         });
     }

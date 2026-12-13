@@ -422,17 +422,14 @@ fn number(expr: &Expr) -> Option<f64> {
     }
 }
 
-/// The `#[story_arg(...)]` options on one item, each with where it was
-/// written.
+/// The `#[story_arg(...)]` options on a struct or enum, each with where it
+/// was written.
 #[derive(Default)]
-struct Options {
+struct ItemOptions {
     color: Option<Span>,
-    skip: Option<Span>,
-    /// Where an `Option` of the struct starts its fields from `None`.
+    /// Where an `Option` of the type starts its fields from `None`, and a
+    /// `Vec` starts an item it adds.
     seed: Option<Expr>,
-    length: Option<(Span, Length)>,
-    /// How many lines a field's box shows.
-    lines: Option<(Span, u16)>,
 }
 
 /// An option's name, empty for a path that is not one identifier.
@@ -442,33 +439,20 @@ fn key(path: &syn::Path) -> String {
         .unwrap_or_default()
 }
 
-/// The options in `attrs`, of the field called `field`, or of the struct
-/// for `None`.
-fn options(attrs: &[Attribute], field: Option<&str>) -> syn::Result<Options> {
-    let on_a_field = field.is_some();
-    let mut found = Options::default();
+/// The `#[story_arg(...)]` options on a struct or enum.
+fn item_options(attrs: &[Attribute]) -> syn::Result<ItemOptions> {
+    let mut found = ItemOptions::default();
     for attr in attrs.iter().filter(|a| a.path().is_ident("story_arg")) {
         attr.parse_nested_meta(|meta| {
             let span = meta.path.span();
             let key = key(&meta.path);
-            let slot = match key.as_str() {
-                "color" => &mut found.color,
-                "skip" if on_a_field => &mut found.skip,
-                "length" if let Some(field) = field => {
-                    let found_length = length(&meta, field)?;
-                    if found.length.replace((span, found_length)).is_some() {
-                        return Err(meta.error("`length` is given twice"));
+            match key.as_str() {
+                "color" => {
+                    if found.color.replace(span).is_some() {
+                        return Err(meta.error("`color` is given twice"));
                     }
-                    return Ok(());
                 }
-                "lines" if on_a_field => {
-                    let rows = lines(&meta, field.unwrap_or_default())?;
-                    if found.lines.replace((span, rows)).is_some() {
-                        return Err(meta.error("`lines` is given twice"));
-                    }
-                    return Ok(());
-                }
-                "seed" if !on_a_field => {
+                "seed" => {
                     if !meta.input.peek(Token![=]) {
                         return Err(meta.error("`seed` is written `seed = <value of the struct>`"));
                     }
@@ -476,27 +460,54 @@ fn options(attrs: &[Attribute], field: Option<&str>) -> syn::Result<Options> {
                     if found.seed.replace(seed).is_some() {
                         return Err(meta.error("`seed` is given twice"));
                     }
-                    return Ok(());
                 }
                 _ => {
-                    let expected = if on_a_field {
-                        "`color`, `skip`, `length`, or `lines`"
-                    } else {
-                        "`color` or `seed`"
-                    };
                     return Err(meta.error(format!(
-                        "`{}` is not a story_arg option here; expected {expected}",
+                        "`{}` is not a story_arg option here; expected `color` or `seed`",
                         meta.path.to_token_stream(),
                     )));
                 }
-            };
-            if slot.replace(span).is_some() {
-                return Err(meta.error(format!("`{key}` is given twice")));
             }
             Ok(())
         })?;
     }
     Ok(found)
+}
+
+/// The `#[story_arg(...)]` option on the field called `field`, if any.
+/// Each field takes at most one option, so any second option is refused on
+/// the spot instead of through a pairwise conflict table.
+fn field_option(attrs: &[Attribute], field: &str) -> syn::Result<Option<(Span, FieldKind)>> {
+    let mut slot: Option<(Span, &'static str, FieldKind)> = None;
+    for attr in attrs.iter().filter(|a| a.path().is_ident("story_arg")) {
+        attr.parse_nested_meta(|meta| {
+            let span = meta.path.span();
+            let key = key(&meta.path);
+            let (name, kind) = match key.as_str() {
+                "color" => ("color", FieldKind::Color),
+                "skip" => ("skip", FieldKind::Skip),
+                "length" => ("length", FieldKind::Length(length(&meta, field)?)),
+                "lines" => ("lines", FieldKind::Lines(lines(&meta, field)?)),
+                _ => {
+                    return Err(meta.error(format!(
+                        "`{}` is not a story_arg option here; expected `color`, `skip`, `length`, or `lines`",
+                        meta.path.to_token_stream(),
+                    )));
+                }
+            };
+            if let Some((_, prev, _)) = &slot {
+                if *prev == name {
+                    return Err(meta.error(format!("`{name}` is given twice")));
+                }
+                return Err(meta.error(format!(
+                    "`{field}` cannot be both `{prev}` and `{name}`"
+                )));
+            }
+            slot = Some((span, name, kind));
+            Ok(())
+        })?;
+    }
+    Ok(slot.map(|(span, _, kind)| (span, kind)))
 }
 
 /// Whether `ty` is written `&'static str`.
@@ -548,54 +559,26 @@ fn field_kinds(
     fields: &Punctuated<syn::Field, Token![,]>,
 ) -> syn::Result<Vec<FieldKind>> {
     let ident = &input.ident;
-    let every_str_a_color = options(&input.attrs, None)?.color;
+    let every_str_a_color = item_options(&input.attrs)?.color;
     let mut kinds = Vec::new();
     let mut colors_a_str = false;
     for field in fields {
         let name = field.ident.as_ref().map_or_else(String::new, arg_name);
-        let found = options(&field.attrs, Some(&name))?;
-        if let Some((span, rows)) = found.lines {
-            if found.color.is_some() || found.skip.is_some() || found.length.is_some() {
+        kinds.push(match field_option(&field.attrs, &name)? {
+            Some((span, FieldKind::Color))
+                if every_str_a_color.is_some() && is_static_str(&field.ty) =>
+            {
                 return Err(syn::Error::new(
                     span,
-                    format!(
-                        "`{name}` is lines of text, so it cannot also be a color, a length, or skipped"
-                    ),
-                ));
-            }
-            kinds.push(FieldKind::Lines(rows));
-            continue;
-        }
-        if let Some((span, found_length)) = found.length {
-            if found.color.is_some() || found.skip.is_some() {
-                return Err(syn::Error::new(
-                    span,
-                    format!("`{name}` is a length, so it cannot also be a color or skipped"),
-                ));
-            }
-            kinds.push(FieldKind::Length(found_length));
-            continue;
-        }
-        kinds.push(match (found.color, found.skip) {
-            (Some(_), Some(skip)) => {
-                return Err(syn::Error::new(
-                    skip,
-                    format!("`{name}` is skipped, so it cannot also be a color"),
-                ));
-            }
-            (Some(color), None) if every_str_a_color.is_some() && is_static_str(&field.ty) => {
-                return Err(syn::Error::new(
-                    color,
                     format!("`{name}` is already a color, from the struct's #[story_arg(color)]"),
                 ));
             }
-            (Some(_), None) => FieldKind::Color,
-            (None, Some(_)) => FieldKind::Skip,
-            (None, None) if every_str_a_color.is_some() && is_static_str(&field.ty) => {
+            Some((_, kind)) => kind,
+            None if every_str_a_color.is_some() && is_static_str(&field.ty) => {
                 colors_a_str = true;
                 FieldKind::Color
             }
-            (None, None) => FieldKind::Typed,
+            None => FieldKind::Typed,
         });
     }
     if let Some(color) = every_str_a_color
@@ -615,12 +598,53 @@ fn field_kinds(
     Ok(kinds)
 }
 
+/// The expression that builds one control-bearing field's `(Signal<T>, Arg)`.
+fn field_build(
+    name: &str,
+    label: &str,
+    ty: &Type,
+    start: &Ident,
+    kind: &FieldKind,
+) -> TokenStream2 {
+    match kind {
+        FieldKind::Skip => unreachable!("skipped fields have no control"),
+        FieldKind::Typed => quote_spanned!(ty.span()=>
+            <#ty as theoria::__private::Field>::field(#name, #label, #start)
+        ),
+        FieldKind::Color => quote_spanned!(ty.span()=>
+            <#ty as theoria::__private::ColorField>::color_field(#name, #label, #start)
+        ),
+        FieldKind::Length(Length {
+            min,
+            max,
+            step,
+            unit,
+        }) => {
+            let min = min.map(|min| quote!(.min(#min)));
+            let max = max.map(|max| quote!(.max(#max)));
+            let step = step.map(|step| quote!(.step(#step)));
+            quote_spanned!(ty.span()=>
+                <#ty as theoria::__private::LengthField>::length_field(
+                    #name,
+                    #label,
+                    #start,
+                    theoria::Bounded::new(0.0) #min #max #step,
+                    #unit,
+                )
+            )
+        }
+        FieldKind::Lines(rows) => quote_spanned!(ty.span()=>
+            theoria::__private::lines_field::<#ty>(#name, #label, #start, #rows)
+        ),
+    }
+}
+
 fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let ident = &input.ident;
     let label = ident.to_string();
     let fields = named_fields(input)?;
     let kinds = field_kinds(input, fields)?;
-    let seeded = options(&input.attrs, None)?.seed.map(|seed| {
+    let seeded = item_options(&input.attrs)?.seed.map(|seed| {
         let seed = quote_spanned!(seed.span()=> #seed);
         quote! {
             #[automatically_derived]
@@ -635,47 +659,22 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut lets = Vec::new();
     let mut args = Vec::new();
     let mut values = Vec::new();
+    let mut code_fields = Vec::new();
     for (index, (field, kind)) in fields.iter().zip(&kinds).enumerate() {
         let member = field.ident.as_ref().expect("a named field");
+        let debug_name = member.to_string();
         // Named by position, not by the field, so a field the crate allows to
         // be camelCase does not give the derive a local that warns.
         let start = format_ident!("__start_{}", index);
         lets.push(quote!(let #start = ::core::clone::Clone::clone(&start.#member);));
+        if matches!(kind, FieldKind::Skip) {
+            code_fields.push(quote!(.field(#debug_name, &self.#member)));
+            values.push(quote!(#member: ::core::clone::Clone::clone(&#start)));
+            continue;
+        }
         let (name, label, ty) = (arg_name(member), type_label(&field.ty), &field.ty);
-        let build = match kind {
-            FieldKind::Skip => {
-                values.push(quote!(#member: ::core::clone::Clone::clone(&#start)));
-                continue;
-            }
-            FieldKind::Typed => quote_spanned!(ty.span()=>
-                <#ty as theoria::__private::Field>::field(#name, #label, #start)
-            ),
-            FieldKind::Color => quote_spanned!(ty.span()=>
-                <#ty as theoria::__private::ColorField>::color_field(#name, #label, #start)
-            ),
-            FieldKind::Length(Length {
-                min,
-                max,
-                step,
-                unit,
-            }) => {
-                let min = min.map(|min| quote!(.min(#min)));
-                let max = max.map(|max| quote!(.max(#max)));
-                let step = step.map(|step| quote!(.step(#step)));
-                quote_spanned!(ty.span()=>
-                    <#ty as theoria::__private::LengthField>::length_field(
-                        #name,
-                        #label,
-                        #start,
-                        theoria::Bounded::new(0.0) #min #max #step,
-                        #unit,
-                    )
-                )
-            }
-            FieldKind::Lines(rows) => quote_spanned!(ty.span()=>
-                theoria::__private::lines_field::<#ty>(#name, #label, #start, #rows)
-            ),
-        };
+        let build = field_build(&name, &label, ty, &start, kind);
+        code_fields.push(quote!(.field(#debug_name, &theoria::__private::AsCode(&self.#member))));
         let (read, arg) = (
             format_ident!("__read_{}", index),
             format_ident!("__arg_{}", index),
@@ -693,6 +692,13 @@ fn story_arg_impl(input: &DeriveInput) -> syn::Result<TokenStream2> {
     Ok(quote! {
         #[automatically_derived]
         impl theoria::__private::Sealed for #ident {}
+
+        #[automatically_derived]
+        impl theoria::__private::Code for #ident {
+            fn fmt_code(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                f.debug_struct(#label)#(#code_fields)*.finish()
+            }
+        }
 
         #[automatically_derived]
         impl theoria::__private::Struct for #ident {
@@ -976,6 +982,17 @@ mod tests {
     }
 
     #[test]
+    fn color_given_twice_on_the_struct_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(color, color)]
+            struct Theme {
+                ink: &'static str,
+            }
+        ));
+        assert!(err.contains("`color` is given twice"), "got: {err}");
+    }
+
+    #[test]
     fn a_seed_with_no_value_is_refused() {
         let err = refused(quote!(
             #[story_arg(seed)]
@@ -995,7 +1012,10 @@ mod tests {
                 font: &'static str,
             }
         ));
-        assert!(err.contains("`ink` is skipped"), "got: {err}");
+        assert!(
+            err.contains("`ink` cannot be both `color` and `skip`"),
+            "got: {err}"
+        );
     }
 
     #[test]
@@ -1302,7 +1322,10 @@ mod tests {
                 radius: &'static str,
             }
         ));
-        assert!(err.contains("`radius` is a length"), "got: {err}");
+        assert!(
+            err.contains("`radius` cannot be both `color` and `length`"),
+            "got: {err}"
+        );
     }
 
     #[test]
@@ -1314,7 +1337,10 @@ mod tests {
                 ink: &'static str,
             }
         ));
-        assert!(err.contains("`radius` is a length"), "got: {err}");
+        assert!(
+            err.contains("`radius` cannot be both `skip` and `length`"),
+            "got: {err}"
+        );
     }
 
     #[test]
@@ -1426,7 +1452,11 @@ mod tests {
 
     #[test]
     fn lines_with_another_option_is_refused_by_the_fields_name() {
-        for other in [quote!(color), quote!(skip), quote!(length(unit = "rem"))] {
+        for (name, other) in [
+            ("color", quote!(color)),
+            ("skip", quote!(skip)),
+            ("length", quote!(length(unit = "rem"))),
+        ] {
             let err = refused(quote!(
                 struct Tab {
                     #[story_arg(lines, #other)]
@@ -1434,7 +1464,7 @@ mod tests {
                 }
             ));
             assert!(
-                err.contains("`code` is lines of text, so it cannot also be"),
+                err.contains(&format!("`code` cannot be both `lines` and `{name}`")),
                 "with {other}, got: {err}"
             );
         }
