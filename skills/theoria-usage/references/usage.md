@@ -211,6 +211,13 @@
   - A read in a keyed `<For>`'s children counts as redrawn, but the
     browser keeps the rows whose keys did not change. A control read
     there needs a browser test.
+  - A signal read in two places, once where it is tracked (an attribute
+    closure) and once where it is not (a component's children), reruns
+    the stage on an edit, so the sweep passes it. A wiring test misses it
+    too, since it renders once with the new value in both places, while
+    in the browser only the tracked read updates. A control read in more
+    than one place needs a browser test on the part that could stay
+    stale.
   - A story that panics at the sweep's value (text that must parse, say)
     fails the sweep with a panic naming the story and the control's
     path. One that panics at its start values fails it with a panic
