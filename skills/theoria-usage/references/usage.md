@@ -14,8 +14,8 @@
   ...) -> impl IntoView`: generates `pub fn x() -> Story` with one control
   per parameter. It is `pub` whatever the function's visibility, and the
   function's attributes other than its doc comment are dropped. `T` is `bool`, `f64`, `String`, `Bounded`, `Color`,
-  `Choice<V>`, or a struct or enum that derives `StoryArg` (or an `Option`
-  or a `Vec` of one),
+  `Choice<V>`, a struct or enum that derives `StoryArg`, a pair `(A, B)` of
+  field types (or an `Option` or a `Vec` of one),
   or `Signal<T>` over
   one of them (the types that implement `theoria::StoryArg`; implement it
   only with the derive);
@@ -144,6 +144,15 @@
   control is `ArgControl::Variant(variant)`: `variant.labels()`,
   `variant.selected()`, `variant.select(index)`, `variant.args()`, and
   `variant.arg(name)`.
+- A pair `(A, B)` of field types (such as `(&'static str, Code)`) is a
+  `StoryArg` and a field type: `ArgControl::Group` with two controls named
+  `"0"` and `"1"`, and Copy text formatted as a tuple (`("Shell",
+  Code::Html(..))`). A `Vec<(A, B)>` is a list and an `Option<(A, B)>` is a
+  switched group when both `A` and `B` can be seeded: defaultable field types
+  (`bool`, `f64`, `String`, `&'static str`, `Bounded`, `Color`, `Option`,
+  `Vec`) seed at their default, and a derived struct or enum needs
+  `#[story_arg(seed = ...)]`. A pair holding an unseeded struct or enum, or
+  a `Choice`, works as an arg or a field but not in a `Vec` or `Option`.
 - A `T` parameter is read inside the generated view closure, so an edit to
   it runs the whole body again (and resets any signal the body creates). A
   `Signal<T>` parameter is the arg's signal, the same one on every run,
