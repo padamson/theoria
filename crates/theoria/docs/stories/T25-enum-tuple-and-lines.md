@@ -33,10 +33,10 @@ code a site can paste.
         plain choice
   - [x] each variant keeps its fields' values while another is chosen
   - [x] its Copy text is the code a site writes (`Code::Html("..")`)
-- **T25.2 — a pair** (to do)
-  - [ ] a `(A, B)` of field types is an arg or a field, a group of two
+- **T25.2 — a pair** ✅
+  - [x] a `(A, B)` of field types is an arg or a field, a group of two
         controls, and its Copy text is `("Shell", ..)`
-  - [ ] a `Vec` of pairs is a list
+  - [x] a `Vec` of pairs is a list
 
 ## Notes / refs
 

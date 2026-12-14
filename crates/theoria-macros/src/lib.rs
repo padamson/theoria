@@ -678,7 +678,9 @@ fn story_arg_traits(
 
         #[automatically_derived]
         impl theoria::__private::Struct for #ident {
-            const LABEL: &'static str = #label;
+            fn label() -> &'static str {
+                #label
+            }
         }
 
         #seeded

@@ -82,12 +82,12 @@ pub enum ArgControl {
     Color(RwSignal<Color>),
     /// A [`Choice`], drawn as a menu.
     Choice(ChoiceControl),
-    /// A struct that derives [`StoryArg`](trait@StoryArg), drawn as one
-    /// control per field under the arg's name.
+    /// A struct that derives [`StoryArg`](trait@StoryArg), or a pair `(A, B)`,
+    /// drawn as one control per field under the arg's name.
     Group(GroupControl),
     /// A `Vec` of a struct or enum that derives [`StoryArg`](trait@StoryArg),
-    /// drawn as a list: one group per item, each with a Remove button, and an
-    /// Add button after them.
+    /// or of a pair `(A, B)`, drawn as a list: one group per item, each with
+    /// a Remove button, and an Add button after them.
     List(ListControl),
     /// An enum that derives [`StoryArg`](trait@StoryArg), drawn as a menu of
     /// its variants followed by the selected variant's fields.
@@ -845,7 +845,7 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "`Signal<{Self}>` cannot be a #[story] arg",
         label = "no control for a signal of this type",
-        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` or a `Vec` of one with a seed"
+        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, or an `Option` or a `Vec` of one with a seed"
     )]
     pub trait Plain: super::StoryArg<Value = Self> + Clone + Send + Sync + 'static {
         /// The arg's value, read from its controls, and the arg.
@@ -870,7 +870,7 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "a field of type `{Self}` has no control",
         label = "no control for this field's type",
-        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct that derives StoryArg, or an `Option` or a `Vec` of one with a seed; `#[story_arg(skip)]` keeps its value"
+        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, or an `Option` or a `Vec` of one with a seed; `#[story_arg(skip)]` keeps its value"
     )]
     pub trait Field: Sized + Send + Sync + 'static {
         fn field(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg);
@@ -1079,16 +1079,53 @@ pub mod __private {
         }
     }
 
-    /// A struct or enum that derives `StoryArg`, which an `Option` or a `Vec`
-    /// can hold, and whose value the panel shows as [`Code`] writes it.
+    impl<A: Code, B: Code> Code for (A, B) {
+        fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_tuple("")
+                .field(&AsCode(&self.0))
+                .field(&AsCode(&self.1))
+                .finish()
+        }
+    }
+
+    /// Strips module paths from `std::any::type_name` so generated field and
+    /// list-item type labels read like source types (`(&str, Code)`).
+    pub(super) fn short_type_name(full: &str) -> String {
+        let mut out = String::with_capacity(full.len());
+        let mut path_start = None;
+        for (i, ch) in full.char_indices() {
+            if ch.is_alphanumeric() || ch == '_' || ch == ':' {
+                path_start.get_or_insert(i);
+            } else {
+                if let Some(start) = path_start.take() {
+                    let segment = &full[start..i];
+                    out.push_str(segment.rsplit("::").next().unwrap_or(segment));
+                }
+                out.push(ch);
+            }
+        }
+        if let Some(start) = path_start {
+            let segment = &full[start..];
+            out.push_str(segment.rsplit("::").next().unwrap_or(segment));
+        }
+        out
+    }
+
+    pub(super) fn type_label<T>() -> &'static str {
+        intern(&short_type_name(std::any::type_name::<T>()))
+    }
+
+    /// A struct or enum that derives `StoryArg`, or a pair `(A, B)`, which an
+    /// `Option` or a `Vec` can hold, and whose value the panel shows as
+    /// [`Code`] writes it.
     #[diagnostic::on_unimplemented(
         message = "an `Option` or a `Vec` of `{Self}` has no control",
-        label = "not a struct or enum that derives StoryArg",
-        note = "an `Option` or a `Vec` arg or field holds a struct or enum that derives StoryArg"
+        label = "not a struct or enum that derives StoryArg, or a pair",
+        note = "an `Option` or a `Vec` arg or field holds a struct or enum that derives StoryArg, or a pair `(A, B)`"
     )]
     pub trait Struct: std::fmt::Debug + Code {
         /// The type's name, which each item of a list of it shows as its type.
-        const LABEL: &'static str;
+        fn label() -> &'static str;
     }
 
     /// A struct or enum with `#[story_arg(seed = ...)]`, which an `Option` of
@@ -1101,6 +1138,38 @@ pub mod __private {
     )]
     pub trait Seeded: Sized {
         fn seed() -> Self;
+    }
+
+    impl Seeded for &'static str {
+        fn seed() -> Self {
+            Default::default()
+        }
+    }
+
+    impl<T: Struct + Seeded + Plain> Seeded for Option<T> {
+        #[allow(
+            clippy::default_trait_access,
+            reason = "matches cargo-mutants' Default::default() replacement"
+        )]
+        fn seed() -> Self {
+            Default::default()
+        }
+    }
+
+    impl<T: Struct + Seeded + Plain> Seeded for Vec<T> {
+        #[allow(
+            clippy::default_trait_access,
+            reason = "matches cargo-mutants' Default::default() replacement"
+        )]
+        fn seed() -> Self {
+            Default::default()
+        }
+    }
+
+    impl<A: Seeded, B: Seeded> Seeded for (A, B) {
+        fn seed() -> Self {
+            (A::seed(), B::seed())
+        }
     }
 
     pub fn read<T: Clone + Send + Sync + 'static>(signal: Signal<T>) -> T {
@@ -1122,8 +1191,10 @@ pub mod __private {
 }
 
 /// A type a `#[story]` parameter can have: `bool`, `f64`, `String`,
-/// [`Bounded`], [`Color`], [`Choice`], a struct that derives `StoryArg`, an
-/// `Option` or a `Vec` of such a struct, or a `Signal` of one, which hands the body the arg's signal, not its value.
+/// [`Bounded`], [`Color`], [`Choice`], a struct or enum that derives
+/// `StoryArg`, a pair `(A, B)` of field types, an `Option` or a `Vec` of one
+/// with a seed, or a `Signal` of one, which hands the body the arg's signal,
+/// not its value.
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -1328,6 +1399,47 @@ pub mod __private {
 /// }
 /// ```
 ///
+/// A pair `(A, B)` of field types (such as `(&'static str, Code)`) is a group
+/// of two controls named `"0"` and `"1"`, as a parameter or a field, and its
+/// Copy text formats as a tuple. A `Vec<(A, B)>` is a list and an
+/// `Option<(A, B)>` is a switched group when both `A` and `B` have a seed
+/// (defaultable field types seed at their default; a derived struct or enum
+/// needs `#[story_arg(seed = ...)]`):
+///
+/// ```
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// #[story_arg(seed = Code::Plain)]
+/// enum Code {
+///     Plain,
+///     Text(#[story_arg(lines)] String),
+/// }
+///
+/// #[story(tabs = vec![("Shell", Code::Text("cargo test".into()))])]
+/// fn code_tabs(tabs: Signal<Vec<(&'static str, Code)>>) -> impl IntoView {
+///     view! { <p>{move || tabs.get().len()}</p> }
+/// }
+/// ```
+///
+/// A `Vec` of pairs whose element has no seed does not compile:
+///
+/// ```compile_fail,E0277
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// enum Code {
+///     Plain,
+/// }
+///
+/// #[story]
+/// fn code_tabs(tabs: Vec<(&'static str, Code)>) -> impl IntoView {
+///     view! { <p>{tabs.len()}</p> }
+/// }
+/// ```
+///
 /// ```
 /// use leptos::prelude::*;
 /// use theoria::{StoryArg, story};
@@ -1413,7 +1525,7 @@ pub mod __private {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be a #[story] arg",
     label = "no control for this type",
-    note = "a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct that derives StoryArg, an `Option` or a `Vec` of one with a seed, or a `Signal` of one (not an `RwSignal`)"
+    note = "a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, an `Option` or a `Vec` of one with a seed, or a `Signal` of one (not an `RwSignal`)"
 )]
 pub trait StoryArg: Sized + __private::Sealed {
     /// What the arg's control edits.
@@ -1447,6 +1559,12 @@ macro_rules! value_arg {
             )]
             fn same(&self, other: &Self) -> bool {
                 self == other
+            }
+        }
+
+        impl __private::Seeded for $ty {
+            fn seed() -> Self {
+                Self::default()
             }
         }
 
@@ -1545,7 +1663,7 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Pla
         // A click runs under the panel's owner, which a redraw disposes, so
         // an item is made under one the list keeps.
         let owner = Owner::new();
-        let item = move |value: T| owner.with(|| __private::Field::field(name, T::LABEL, value));
+        let item = move |value: T| owner.with(|| __private::Field::field(name, T::label(), value));
         let first: Vec<_> = start.into_iter().map(&item).collect();
         let items = RwSignal::new(first.clone());
         let value = Signal::derive(move || {
@@ -1599,6 +1717,50 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Pla
 }
 
 impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for Vec<T> {
+    type Value = Self;
+    type Init = Self;
+
+    fn bind(signal: Signal<Self>) -> Self {
+        signal.get()
+    }
+}
+
+impl<A, B> __private::Sealed for (A, B)
+where
+    A: __private::Field + std::fmt::Debug + __private::Code + Clone,
+    B: __private::Field + std::fmt::Debug + __private::Code + Clone,
+{
+}
+
+impl<A, B> __private::Struct for (A, B)
+where
+    A: std::fmt::Debug + __private::Code,
+    B: std::fmt::Debug + __private::Code,
+{
+    fn label() -> &'static str {
+        __private::type_label::<Self>()
+    }
+}
+
+impl<A, B> __private::Plain for (A, B)
+where
+    A: __private::Field + std::fmt::Debug + __private::Code + Clone,
+    B: __private::Field + std::fmt::Debug + __private::Code + Clone,
+{
+    fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
+        let (first, first_arg) = A::field("0", __private::type_label::<A>(), start.0);
+        let (second, second_arg) = B::field("1", __private::type_label::<B>(), start.1);
+        __private::group(name, ty, vec![first_arg, second_arg], move || {
+            (first.get(), second.get())
+        })
+    }
+}
+
+impl<A, B> StoryArg for (A, B)
+where
+    A: __private::Field + std::fmt::Debug + __private::Code + Clone,
+    B: __private::Field + std::fmt::Debug + __private::Code + Clone,
+{
     type Value = Self;
     type Init = Self;
 
@@ -1883,6 +2045,26 @@ impl IntoIterator for Stories {
 impl Extend<Story> for Stories {
     fn extend<I: IntoIterator<Item = Story>>(&mut self, stories: I) {
         self.0.extend(stories);
+    }
+}
+
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod test_controls {
+    use super::*;
+
+    pub(super) fn group_control(arg: Arg) -> GroupControl {
+        let ArgControl::Group(group) = arg.control() else {
+            panic!("`{}` did not get a group of controls", arg.name());
+        };
+        group
+    }
+
+    pub(super) fn text_control(arg: Arg) -> RwSignal<String> {
+        let ArgControl::Text(text) = arg.control() else {
+            panic!("`{}` did not get a text control", arg.name());
+        };
+        text
     }
 }
 
@@ -2860,12 +3042,7 @@ mod derive_tests {
         view! { <p>{card.heading}</p> }
     }
 
-    fn group(arg: Arg) -> GroupControl {
-        let ArgControl::Group(group) = arg.control() else {
-            panic!("`{}` did not get a group of controls", arg.name());
-        };
-        group
-    }
+    use super::test_controls::group_control as group;
 
     fn group_of(story: &Story, arg: &str) -> GroupControl {
         group(story.arg(arg).expect("the arg"))
@@ -4158,12 +4335,7 @@ mod enum_tests {
         variant
     }
 
-    fn text_of(arg: Arg) -> RwSignal<String> {
-        let ArgControl::Text(text) = arg.control() else {
-            panic!("`{}` did not get a text control", arg.name());
-        };
-        text
-    }
+    use super::test_controls::text_control as text_of;
 
     #[test]
     fn an_enum_arg_starts_at_its_given_variant_and_values() {
@@ -4390,6 +4562,228 @@ mod enum_tests {
             let field = variant_of(&story, "accent").arg("0").expect("tuple field");
             assert!(matches!(field.control(), ArgControl::Color(_)));
         });
+    }
+}
+
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod pair_tests {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq, StoryArg)]
+    #[story_arg(seed = Code::Plain)]
+    enum Code {
+        Plain,
+        Text(String),
+    }
+
+    #[story(tab = ("Shell", Code::Text("cargo test".into())))]
+    fn tab_story(tab: Signal<(&'static str, Code)>) -> impl IntoView {
+        view! {
+            <p>
+                {move || {
+                    let (label, code) = tab.get();
+                    match code {
+                        Code::Plain => format!("{label}:plain"),
+                        Code::Text(text) => format!("{label}:{text}"),
+                    }
+                }}
+            </p>
+        }
+    }
+
+    #[story(pair = ("Shell", 2.0))]
+    fn value_pair(pair: (&'static str, f64)) -> impl IntoView {
+        view! { <p>{format!("{}:{}", pair.0, pair.1)}</p> }
+    }
+
+    use super::test_controls::{group_control as group_of, text_control as text_of};
+
+    #[test]
+    fn a_pair_arg_is_a_group_of_two_controls_and_feeds_the_story() {
+        let dom = leptotes::dom(|| {
+            let story = tab_story();
+            let group = group_of(story.arg("tab").unwrap());
+            let names: Vec<_> = group.args().iter().map(Arg::name).collect();
+            let types: Vec<_> = group.args().iter().map(Arg::ty).collect();
+            assert_eq!(names, ["0", "1"]);
+            assert_eq!(types, ["&str", "Code"]);
+
+            text_of(group.arg("0").unwrap()).set("Rust".into());
+            let ArgControl::Variant(code) = group.arg("1").unwrap().control() else {
+                panic!("pair element 1 did not get a variant control");
+            };
+            text_of(code.arg("0").unwrap()).set("cargo clippy".into());
+            story.view()
+        });
+        assert_eq!(dom.find("p").text(), "Rust:cargo clippy", "{dom}");
+    }
+
+    #[test]
+    fn a_pair_arg_as_value_binds_to_the_story() {
+        let dom = leptotes::dom(|| value_pair().view());
+        assert_eq!(dom.find("p").text(), "Shell:2", "{dom}");
+    }
+
+    #[test]
+    fn a_pair_args_copy_code_formats_a_tuple_with_qualified_enum_variants() {
+        Owner::new().with(|| {
+            let story = tab_story();
+            assert_eq!(
+                story.arg("tab").unwrap().code().unwrap().get_untracked(),
+                "(\n    \"Shell\",\n    Code::Text(\n        \"cargo test\",\n    ),\n)"
+            );
+        });
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Panel {
+        entry: (&'static str, Code),
+    }
+
+    #[story(panel = Panel { entry: ("Shell", Code::Plain) })]
+    fn panel_story(panel: Panel) -> impl IntoView {
+        view! { <p>{panel.entry.0}</p> }
+    }
+
+    #[test]
+    fn a_pair_field_inside_a_struct_has_no_code_and_formats_in_the_structs_code() {
+        Owner::new().with(|| {
+            let story = panel_story();
+            let fields = group_of(story.arg("panel").unwrap());
+            assert!(fields.arg("entry").unwrap().code().is_none());
+            assert_eq!(
+                story.arg("panel").unwrap().code().unwrap().get_untracked(),
+                "Panel {\n    entry: (\n        \"Shell\",\n        Code::Plain,\n    ),\n}"
+            );
+        });
+    }
+
+    #[story(tabs = vec![("Shell", Code::Text("cargo test".into()))])]
+    fn code_tabs(tabs: Signal<Vec<(&'static str, Code)>>) -> impl IntoView {
+        view! {
+            <p>
+                {move || {
+                    tabs.get()
+                        .into_iter()
+                        .map(|(label, code)| format!("{label}={code:?}"))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                }}
+            </p>
+        }
+    }
+
+    #[test]
+    fn a_vec_of_pairs_is_a_list_whose_add_seeds_both_elements() {
+        let dom = leptotes::dom(|| {
+            let story = code_tabs();
+            let arg = story.arg("tabs").unwrap();
+            let ArgControl::List(list) = arg.control() else {
+                panic!("`tabs` did not get a list control");
+            };
+            let first = list.items()[0];
+            assert_eq!(first.name(), "tabs[0]");
+            assert_eq!(first.ty(), "(&str, Code)");
+            assert!(first.code().is_none());
+
+            list.add();
+            assert_eq!(
+                arg.code().unwrap().get_untracked(),
+                "[\n    (\n        \"Shell\",\n        Code::Text(\n            \"cargo test\",\n        ),\n    ),\n    (\n        \"\",\n        Code::Plain,\n    ),\n]"
+            );
+            story.view()
+        });
+        assert_eq!(
+            dom.find("p").text(),
+            "Shell=Text(\"cargo test\"),=Plain",
+            "{dom}"
+        );
+    }
+
+    #[story(maybe = None)]
+    fn optional_pair(maybe: Signal<Option<(&'static str, Code)>>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", maybe.get())}</p> }
+    }
+
+    #[test]
+    fn an_option_of_a_pair_starts_none_and_switches_on_at_its_seed() {
+        Owner::new().with(|| {
+            let story = optional_pair();
+            let arg = story.arg("maybe").unwrap();
+            assert_eq!(arg.code().unwrap().get_untracked(), "None");
+
+            arg.switch().unwrap().set(true);
+            assert_eq!(
+                arg.code().unwrap().get_untracked(),
+                "Some(\n    (\n        \"\",\n        Code::Plain,\n    ),\n)"
+            );
+        });
+    }
+
+    #[story(
+        flags = Vec::new(),
+        texts = Vec::new(),
+        styles = Vec::new(),
+        nested = Vec::new(),
+    )]
+    fn seeded_pairs(
+        flags: Signal<Vec<(bool, f64)>>,
+        texts: Signal<Vec<(String, &'static str)>>,
+        styles: Signal<Vec<(Bounded, Color)>>,
+        nested: Signal<Vec<(Option<Code>, Vec<Code>)>>,
+    ) -> impl IntoView {
+        view! {
+            <p
+                data-flags=move || format!("{:?}", flags.get())
+                data-texts=move || format!("{:?}", texts.get())
+                data-styles=move || format!("{:?}", styles.get())
+                data-nested=move || format!("{:?}", nested.get())
+            />
+        }
+    }
+
+    #[test]
+    fn vec_add_seeds_each_defaultable_field_type_at_its_default() {
+        let dom = leptotes::dom(|| {
+            let story = seeded_pairs();
+            for name in ["flags", "texts", "styles", "nested"] {
+                let ArgControl::List(list) = story.arg(name).unwrap().control() else {
+                    panic!("`{name}` did not get a list control");
+                };
+                list.add();
+            }
+            story.view()
+        });
+        let p = dom.find("p");
+        assert_eq!(p.attr("data-flags"), Some("[(false, 0.0)]"), "{dom}");
+        assert_eq!(p.attr("data-texts"), Some("[(\"\", \"\")]"), "{dom}");
+        assert_eq!(
+            p.attr("data-styles"),
+            Some(&format!("{:?}", [(Bounded::default(), Color::default())])[..]),
+            "{dom}"
+        );
+        assert_eq!(p.attr("data-nested"), Some("[(None, [])]"), "{dom}");
+    }
+
+    #[test]
+    fn short_type_name_strips_module_paths_across_delimiters() {
+        use super::__private::short_type_name;
+
+        assert_eq!(short_type_name("alloc::string::String"), "String");
+        assert_eq!(short_type_name("&str"), "&str");
+        assert_eq!(
+            short_type_name("(&str, pyle::components::code_block::Code)"),
+            "(&str, Code)"
+        );
+        assert_eq!(
+            short_type_name("core::option::Option<my_crate::v2::Type_2>"),
+            "Option<Type_2>"
+        );
+        assert_eq!(
+            short_type_name("fn(alloc::string::String) -> my_crate::Code"),
+            "fn(String) -> Code"
+        );
     }
 }
 

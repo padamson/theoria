@@ -805,3 +805,59 @@ fn a_single_variant_enum_skips_the_menu_and_sweeps_its_fields() {
         }]
     );
 }
+
+#[story(tabs = vec![("Shell", Mode::Text("cargo test".into()))])]
+fn pair_list_tracked(tabs: Signal<Vec<(&'static str, Mode)>>) -> impl IntoView {
+    view! {
+        <p>
+            {move || {
+                tabs.get()
+                    .into_iter()
+                    .map(|(label, mode)| match mode {
+                        Mode::Plain => label.to_string(),
+                        Mode::Text(text) | Mode::Html(text) => format!("{label}:{text}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            }}
+        </p>
+    }
+}
+
+#[story(tabs = vec![("Shell", Mode::Text("cargo test".into()))])]
+fn pair_list_untracked(tabs: Signal<Vec<(&'static str, Mode)>>) -> impl IntoView {
+    move || view! { <Wrap>{tabs.get().len()}</Wrap> }
+}
+
+#[test]
+fn a_list_of_pairs_sweeps_add_and_both_elements_of_each_pair() {
+    assert_eq!(
+        Stories::from(vec![pair_list_tracked()]).sweep_controls(),
+        []
+    );
+    assert_eq!(
+        Stories::from(vec![pair_list_untracked()]).sweep_controls(),
+        [
+            Unchanged {
+                story: "pair_list_untracked",
+                path: "tabs".into(),
+            },
+            Unchanged {
+                story: "pair_list_untracked",
+                path: "tabs[0].0".into(),
+            },
+            Unchanged {
+                story: "pair_list_untracked",
+                path: "tabs[0].1".into(),
+            },
+            Unchanged {
+                story: "pair_list_untracked",
+                path: "tabs[0].1.Text.0".into(),
+            },
+            Unchanged {
+                story: "pair_list_untracked",
+                path: "tabs[0].1.Html.0".into(),
+            },
+        ]
+    );
+}
