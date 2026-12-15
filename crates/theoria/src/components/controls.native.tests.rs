@@ -735,7 +735,7 @@ fn an_enum_arg_renders_its_variant_menu_and_selected_variants_fields() {
     );
     assert_eq!(
         group.find(".control-code code").text_content(),
-        "Code::Text(\n    \"hi\",\n)",
+        "Code::Text(\n    String::from(\"hi\"),\n)",
         "{dom}"
     );
 }

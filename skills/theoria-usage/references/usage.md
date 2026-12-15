@@ -63,8 +63,9 @@
   it, with a Copy button (named `Copy <arg>`) that puts that text on the
   clipboard and reads Copied, or Failed where the browser refuses, for two
   seconds. Without `Debug` the struct does not compile ("`Theme`
-  doesn't implement `Debug`"). The text is the struct's own `Debug`, so a
-  `&'static str` field reads as a string literal, but a `Bounded` or
+  doesn't implement `Debug`"). The text follows `{:#?}` layout: a
+  `&'static str` field reads as a string literal, a `String` field reads as
+  `String::from("...")`, and a `Bounded` or
   `Color` field reads as theoria's struct, not as the code that builds it.
   A `Choice` field reads as its selected value's `Debug`, or, for a
   `Choice::coded`, as its selected label. `#[story_arg(color)]` on a `&'static str` field

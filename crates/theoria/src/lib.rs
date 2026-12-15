@@ -1041,9 +1041,10 @@ pub mod __private {
         (value, arg.showing(value))
     }
 
-    /// How a value is shown in the panel's Copy box. Matches `{:#?}` for
-    /// leaves, structs, `Option`, and `Vec`, and lets derived enums qualify
-    /// their variant names without touching the user's `Debug`.
+    /// How a value is shown in the panel's Copy box. Matches `{:#?}` for most
+    /// leaves, structs, `Option`, and `Vec`, formats `String` as
+    /// `String::from("...")`, and lets derived enums qualify their variant
+    /// names without touching the user's `Debug`.
     pub trait Code {
         fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result;
     }
@@ -1541,13 +1542,15 @@ pub trait StoryArg: Sized + __private::Sealed {
 
 macro_rules! value_arg {
     ($ty:ty, init: $init:ty, control: $variant:ident) => {
-        impl __private::Sealed for $ty {}
-
         impl __private::Code for $ty {
             fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 std::fmt::Debug::fmt(self, f)
             }
         }
+        value_arg!(@common $ty, init: $init, control: $variant);
+    };
+    (@common $ty:ty, init: $init:ty, control: $variant:ident) => {
+        impl __private::Sealed for $ty {}
 
         impl __private::Leaf for $ty {
             fn control(signal: RwSignal<$ty>) -> ArgControl {
@@ -1588,7 +1591,12 @@ macro_rules! value_arg {
 
 value_arg!(bool, init: bool, control: Bool);
 value_arg!(f64, init: f64, control: Num);
-value_arg!(String, init: &'static str, control: Text);
+impl __private::Code for String {
+    fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "String::from({self:?})")
+    }
+}
+value_arg!(@common String, init: &'static str, control: Text);
 value_arg!(Bounded, init: Bounded, control: Bounded);
 value_arg!(Color, init: &'static str, control: Color);
 
@@ -3943,11 +3951,11 @@ mod derive_tests {
     }
 
     #[test]
-    fn a_struct_args_code_is_its_value_as_pretty_debug_writes_it() {
+    fn a_struct_args_code_formats_its_fields() {
         Owner::new().with(|| {
             assert_eq!(
                 code(&lit_on(), "lit"),
-                "Lit {\n    label: \"Patio\",\n    glow: Some(\n        Shade {\n            ink: \"#243832\",\n            depth: 2.0,\n        },\n    ),\n}"
+                "Lit {\n    label: String::from(\"Patio\"),\n    glow: Some(\n        Shade {\n            ink: \"#243832\",\n            depth: 2.0,\n        },\n    ),\n}"
             );
         });
     }
@@ -3959,7 +3967,7 @@ mod derive_tests {
             glow_depth(&story).set(3.5);
             assert_eq!(
                 code(&story, "lit"),
-                "Lit {\n    label: \"Patio\",\n    glow: Some(\n        Shade {\n            ink: \"#243832\",\n            depth: 3.5,\n        },\n    ),\n}"
+                "Lit {\n    label: String::from(\"Patio\"),\n    glow: Some(\n        Shade {\n            ink: \"#243832\",\n            depth: 3.5,\n        },\n    ),\n}"
             );
         });
     }
@@ -4019,11 +4027,36 @@ mod derive_tests {
     }
 
     #[test]
-    fn a_struct_with_every_leaf_and_skipped_field_shows_pretty_debug_code() {
+    fn a_struct_with_every_leaf_and_skipped_field_formats_code_with_string_from() {
         Owner::new().with(|| {
             assert_eq!(
                 code(&sample_story(), "sample"),
-                format!("{:#?}", sample_value()),
+                format!("{:#?}", sample_value()).replacen(
+                    "title: \"Hello\"",
+                    "title: String::from(\"Hello\")",
+                    1
+                ),
+            );
+        });
+    }
+
+    #[test]
+    fn a_string_field_formats_as_string_from_while_str_stays_a_literal() {
+        #[derive(Clone, Debug, StoryArg)]
+        struct Entry {
+            label: &'static str,
+            body: String,
+        }
+
+        #[story(entry = Entry { label: "main.rs", body: "let x = \"hi\";\n".into() })]
+        fn entry_story(entry: Entry) -> impl IntoView {
+            view! { <p>{entry.label}{entry.body}</p> }
+        }
+
+        Owner::new().with(|| {
+            assert_eq!(
+                code(&entry_story(), "entry"),
+                "Entry {\n    label: \"main.rs\",\n    body: String::from(\"let x = \\\"hi\\\";\\n\"),\n}"
             );
         });
     }
@@ -4488,7 +4521,7 @@ mod enum_tests {
             let code = variant_of(&story, "code");
             assert_eq!(
                 code_sig.get_untracked(),
-                "Code::Text(\n    \"cargo test\",\n)"
+                "Code::Text(\n    String::from(\"cargo test\"),\n)"
             );
 
             code.select(0);
@@ -4524,7 +4557,7 @@ mod enum_tests {
             assert!(fields.arg("code").unwrap().code().is_none());
             assert_eq!(
                 story.arg("card").unwrap().code().unwrap().get_untracked(),
-                "Card {\n    title: \"Demo\",\n    code: Code::Html(\n        \"<b>hi</b>\",\n    ),\n}"
+                "Card {\n    title: \"Demo\",\n    code: Code::Html(\n        String::from(\"<b>hi</b>\"),\n    ),\n}"
             );
         });
     }
@@ -4553,7 +4586,7 @@ mod enum_tests {
             list.add();
             assert_eq!(
                 items_arg.code().unwrap().get_untracked(),
-                "[\n    Code::Html(\n        \"<b>a</b>\",\n    ),\n    Code::Plain,\n]"
+                "[\n    Code::Html(\n        String::from(\"<b>a</b>\"),\n    ),\n    Code::Plain,\n]"
             );
         });
     }
@@ -4671,7 +4704,7 @@ mod pair_tests {
             let story = tab_story();
             assert_eq!(
                 story.arg("tab").unwrap().code().unwrap().get_untracked(),
-                "(\n    \"Shell\",\n    Code::Text(\n        \"cargo test\",\n    ),\n)"
+                "(\n    \"Shell\",\n    Code::Text(\n        String::from(\"cargo test\"),\n    ),\n)"
             );
         });
     }
@@ -4730,7 +4763,7 @@ mod pair_tests {
             list.add();
             assert_eq!(
                 arg.code().unwrap().get_untracked(),
-                "[\n    (\n        \"Shell\",\n        Code::Text(\n            \"cargo test\",\n        ),\n    ),\n    (\n        \"\",\n        Code::Plain,\n    ),\n]"
+                "[\n    (\n        \"Shell\",\n        Code::Text(\n            String::from(\"cargo test\"),\n        ),\n    ),\n    (\n        \"\",\n        Code::Plain,\n    ),\n]"
             );
             story.view()
         });
