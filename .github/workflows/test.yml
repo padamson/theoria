@@ -198,7 +198,7 @@ jobs:
         run: sudo safaridriver --enable
 
       - name: Run browser tests
-        run: scripts/browser-tests.sh --browser ${{ matrix.browser }}
+        run: scripts/browser-tests.sh --browser ${{ matrix.browser }} -p theoria --lib
 
   e2e:
     name: E2E

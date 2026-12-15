@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Run the browser lane: theoria's `<name>.browser.tests.rs` modules, built
-# for wasm32 as the library's tests and run by wasm-bindgen-test-runner in
-# headless Chrome and then headless Firefox, or in the one browser
-# `--browser chrome|firefox|safari` names. Other arguments go to
-# `cargo test`. It needs only the browsers installed: it fetches the runner
-# and the drivers into target/tools/. Copied from leptotes's
-# scripts/browser-tests.sh, which runs an integration test file instead:
-# theoria's components are private, so their browser tests sit beside them.
+# Run the browser lane: built for wasm32 and run by wasm-bindgen-test-runner
+# in headless Chrome and then headless Firefox, or in the one browser
+# `--browser chrome|firefox|safari` names. Other arguments go to `cargo test`;
+# when none selects a test target (`--lib`, `--test`, ...), `--test browser`
+# is passed. It needs only the browsers installed: it fetches the runner and
+# the drivers into target/tools/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -115,9 +113,23 @@ rustup target list --installed | grep -qx wasm32-unknown-unknown ||
   rustup target add wasm32-unknown-unknown
 runner=$(wasm_bindgen_runner)
 
+target_args=(--test browser)
+for arg in "$@"; do
+  case "$arg" in
+    --) break ;;
+    --lib | --bins | --bin | --bin=* | --examples | --example | --example=* | \
+      --tests | --test | --test=* | --benches | --bench | --bench=* | \
+      --all-targets | --doc)
+      target_args=()
+      break
+      ;;
+  esac
+done
+
 # The runner takes the first driver it finds (geckodriver, safaridriver,
 # then chromedriver), and macOS has safaridriver on PATH, so each run names
 # the one it wants and unsets the others.
+status=0
 for browser in "${browsers[@]}"; do
   case "$browser" in
     chrome) var=CHROMEDRIVER driver=$(chromedriver_path) ;;
@@ -127,7 +139,10 @@ for browser in "${browsers[@]}"; do
   # The functions run in a subshell, where `set -e` is off, so check that
   # what they found is there.
   [ -x "$driver" ] || die "no driver for $browser at '$driver'"
-  env -u CHROMEDRIVER -u GECKODRIVER -u SAFARIDRIVER "$var=$driver" \
+  if ! env -u CHROMEDRIVER -u GECKODRIVER -u SAFARIDRIVER "$var=$driver" \
     CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER="$runner" \
-    cargo test --target wasm32-unknown-unknown -p theoria --lib "$@"
+    cargo test --target wasm32-unknown-unknown ${target_args[@]+"${target_args[@]}"} "$@"; then
+    status=1
+  fi
 done
+exit "$status"

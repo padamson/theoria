@@ -116,7 +116,7 @@ repos:
       - id: browser-tests
         name: browser tests
         description: Run the browser lane in headless Chrome and Firefox
-        entry: ./scripts/browser-tests.sh
+        entry: ./scripts/browser-tests.sh -p theoria --lib
         language: system
         files: ^(crates/theoria/(src/|Cargo\.toml)|Cargo\.(toml|lock)|scripts/browser-tests\.sh)
         exclude: *not-in-wasm32-build

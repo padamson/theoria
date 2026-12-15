@@ -65,8 +65,8 @@ wasm-bindgen runner `Cargo.lock` records and the drivers into
 `target/tools/` on its first run:
 
 ```bash
-./scripts/browser-tests.sh                   # Chrome, then Firefox
-./scripts/browser-tests.sh --browser safari  # once `sudo safaridriver --enable` has run
+./scripts/browser-tests.sh -p theoria --lib                   # Chrome, then Firefox
+./scripts/browser-tests.sh --browser safari -p theoria --lib  # once `sudo safaridriver --enable` has run
 cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets -- -D warnings
 ```
 

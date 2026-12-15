@@ -8,18 +8,9 @@ use wasm_bindgen_test::wasm_bindgen_test;
 use super::Controls;
 use crate::{Arg, Bounded, Choice, Color, Story, StoryArg, story};
 
-/// The page `view_fn` draws, once its first render has landed. tachys
-/// writes a `prop:value` in a microtask after the mount, which would
-/// overwrite text a test typed before it runs.
-async fn settled<V: IntoView + 'static>(view_fn: impl FnOnce() -> V + 'static) -> Page {
-    let page = mount(view_fn);
-    leptos::task::tick().await;
-    page
-}
-
 /// A panel of one arg over `signal`.
 async fn one<V: crate::__private::Leaf>(name: &'static str, signal: RwSignal<V>) -> Page {
-    settled(move || view! { <Controls args=vec![Arg::new(name, "T", signal)] /> }).await
+    mount(move || view! { <Controls args=vec![Arg::new(name, "T", signal)] /> }).await
 }
 
 fn radius() -> RwSignal<Bounded> {
@@ -50,7 +41,7 @@ async fn text_typed_reaches_the_arg() {
 async fn lines() -> (Page, Signal<String>) {
     let (code, arg) =
         crate::__private::lines_field::<String>("code", "String", "fn main() {}".to_string(), 4);
-    let page = settled(move || view! { <Controls args=vec![arg] /> }).await;
+    let page = mount(move || view! { <Controls args=vec![arg] /> }).await;
     (page, code)
 }
 
@@ -97,7 +88,7 @@ async fn reset_puts_every_arg_back_to_its_default() {
         RwSignal::new("hi".to_string()),
         RwSignal::new(2.0),
     );
-    let page = settled(move || {
+    let page = mount(move || {
         view! {
             <Controls args=vec![
                 Arg::new("on", "bool", on),
@@ -295,21 +286,16 @@ async fn text_that_is_not_a_color_empties_the_swatch() {
 }
 
 /// The page, and the picker's value once a `click` event reaches it, with
-/// `text` typed first. The event is dispatched rather than sent through
-/// `Element::click`, whose `HTMLElement.click()` would open the picker.
+/// `text` typed first. Uses `dispatch` rather than `click`, whose
+/// `HTMLElement.click()` would open the picker.
 async fn picker_clicked_on(text: &str) -> (Page, String) {
     let page = one("ink", ink()).await;
     page.find("input[type=text]").type_text(text).await;
-    let event = leptos::web_sys::Event::new("click").expect("a click event");
+    let picker = page.find("input[type=color]");
 
-    document()
-        .query_selector("input[type=color]")
-        .expect("a valid selector")
-        .expect("the picker")
-        .dispatch_event(&event)
-        .expect("the click is dispatched");
+    picker.dispatch("click").await;
 
-    let value = page.find("input[type=color]").value();
+    let value = picker.value();
     (page, value)
 }
 
@@ -398,7 +384,7 @@ fn card(card: Signal<Card>) -> impl IntoView {
 
 /// The card story beside its controls.
 async fn card_panel() -> Page {
-    settled(|| {
+    mount(|| {
         let story = card();
         let args = story.args().to_vec();
         view! {
@@ -522,7 +508,7 @@ fn tabs(tabs: Signal<Vec<Tab>>, title: Signal<String>) -> impl IntoView {
 
 /// `story` beside its controls.
 async fn story_panel(story: Story) -> Page {
-    settled(move || {
+    mount(move || {
         let args = story.args().to_vec();
         view! {
             {story.view()}

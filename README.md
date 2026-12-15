@@ -278,7 +278,7 @@ See [CLAUDE.md](CLAUDE.md) for development commands.
 ```bash
 cargo build
 cargo nextest run
-scripts/browser-tests.sh
+scripts/browser-tests.sh -p theoria --lib
 cargo run -p theoria-cli -- build --config theoria-e2e.toml
 cargo nextest run --manifest-path crates/theoria-e2e/Cargo.toml --config-file .config/nextest.toml --run-ignored all
 ```

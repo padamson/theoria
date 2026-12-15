@@ -105,16 +105,12 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   only an item under a bare `#[cfg(test)]`, and mutates the tests under
   `cfg(all(test, ...))`, which its native run then misses. A test makes
   the arg's signal, mounts the component with `leptotes::browser::mount`,
-  acts on it (`click`, `type_text`, `choose`, `blur`), and asserts on the
-  signal the action reached, or on the page for what the component shows. It mounts
-  through the file's `settled`, which awaits a tick after
-  `mount`: tachys writes a `prop:value` in a microtask, and text typed
-  before that runs is overwritten with the starting value. A struct arg goes
+  acts on it (`click`, `type_text`, `choose`, `blur`, `dispatch`), and asserts on the
+  signal the action reached, or on the page for what the component shows. A struct arg goes
   through a `#[story]` in the test file, mounted beside `<Controls
   args=story.args().to_vec() />`. `components/mod.rs` calls
   `wasm_bindgen_test_configure!(run_in_browser)` once for every browser
-  module. `scripts/browser-tests.sh` runs them (`cargo test --target
-  wasm32-unknown-unknown -p theoria --lib`) in Chrome and Firefox, and a
+  module. `scripts/browser-tests.sh -p theoria --lib` runs them in Chrome and Firefox, and a
   session needs its sandbox exclusion to run it. What stays in
   theoria-e2e: layout, the console and the clipboard, choosing another
   story, and typing key by key or pressing Enter, since `type_text`
