@@ -605,6 +605,7 @@ pub struct Arg {
     /// `None` for a group or a list, whose args each have their own.
     resets: Option<Trigger>,
     description: Option<&'static str>,
+    label: Option<&'static str>,
     switch: Option<RwSignal<bool>>,
     code: Option<Signal<String>>,
     rows: Option<u16>,
@@ -649,6 +650,7 @@ impl Arg {
             reset,
             resets: Some(resets),
             description: None,
+            label: None,
             switch: None,
             code: None,
             rows: None,
@@ -707,6 +709,7 @@ impl Arg {
             reset,
             resets: None,
             description: None,
+            label: None,
             switch: None,
             code: None,
             rows: None,
@@ -735,6 +738,45 @@ impl Arg {
     pub fn with_description(mut self, description: &'static str) -> Self {
         self.description = Some(described("arg", self.name, self.description, description));
         self
+    }
+
+    /// Give the arg a display name shown beside its index (`label · 0`) in
+    /// the panel while keeping [`Arg::name`] unchanged.
+    ///
+    /// ```
+    /// use leptos::prelude::*;
+    /// use theoria::Arg;
+    ///
+    /// # Owner::new().with(|| {
+    /// let arg = Arg::new("0", "String", RwSignal::new(String::new())).with_label("code");
+    /// assert_eq!(arg.name(), "0");
+    /// assert_eq!(arg.label(), Some("code"));
+    /// # });
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If the arg already has a label, or if `label` is blank.
+    #[must_use]
+    pub fn with_label(mut self, label: &'static str) -> Self {
+        assert!(
+            self.label.is_none(),
+            "arg {:?} already has a label",
+            self.name
+        );
+        assert!(
+            !label.trim().is_empty(),
+            "arg {:?} has a blank label",
+            self.name
+        );
+        self.label = Some(label);
+        self
+    }
+
+    /// The display name shown beside the arg's index in the panel, if any.
+    #[must_use]
+    pub fn label(&self) -> Option<&'static str> {
+        self.label
     }
 
     /// The parameter's name (without `r#`), or the field's.
@@ -851,6 +893,22 @@ pub mod __private {
     pub trait Plain: super::StoryArg<Value = Self> + Clone + Send + Sync + 'static {
         /// The arg's value, read from its controls, and the arg.
         fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg);
+    }
+
+    /// A pair `(A, B)`, or an `Option` or `Vec` of one, whose tuple fields can
+    /// carry display names given by `fields = ("first", "second")` in
+    /// `#[story(...)]`.
+    #[diagnostic::on_unimplemented(
+        message = "`fields = (...)` is for a pair `(A, B)`, or an `Option` or a `Vec` of one, not `{Self}`",
+        label = "not a pair, `Option` of a pair, or `Vec` of pairs"
+    )]
+    pub trait PairArg: Plain {
+        fn arg_with_fields(
+            name: &'static str,
+            ty: &'static str,
+            start: Self,
+            fields: (&'static str, &'static str),
+        ) -> (Signal<Self>, Arg);
     }
 
     /// A value one control edits.
@@ -1403,10 +1461,13 @@ pub mod __private {
 ///
 /// A pair `(A, B)` of field types (such as `(&'static str, Code)`) is a group
 /// of two controls named `"0"` and `"1"`, as a parameter or a field, and its
-/// Copy text formats as a tuple. A `Vec<(A, B)>` is a list and an
-/// `Option<(A, B)>` is a switched group when both `A` and `B` have a seed
-/// (defaultable field types seed at their default; a derived struct or enum
-/// needs `#[story_arg(seed = ...)]`):
+/// Copy text formats as a tuple. Pass `fields = ("label", "code")` on the arg
+/// in `#[story(...)]` to show display names beside those indices (`label · 0`)
+/// while keeping `"0"` and `"1"` as the fields' names; tuple enum variant
+/// fields take `#[story_arg(name = "code")]` for the same display name. A
+/// `Vec<(A, B)>` is a list and an `Option<(A, B)>` is a switched group when
+/// both `A` and `B` have a seed (defaultable field types seed at their
+/// default; a derived struct or enum needs `#[story_arg(seed = ...)]`):
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -1416,12 +1477,30 @@ pub mod __private {
 /// #[story_arg(seed = Code::Plain)]
 /// enum Code {
 ///     Plain,
-///     Text(#[story_arg(lines)] String),
+///     Text(#[story_arg(name = "code", lines)] String),
 /// }
 ///
-/// #[story(tabs = vec![("Shell", Code::Text("cargo test".into()))])]
+/// #[story(
+///     tabs(
+///         default = vec![("Shell", Code::Text("cargo test".into()))],
+///         fields = ("label", "code"),
+///     )
+/// )]
 /// fn code_tabs(tabs: Signal<Vec<(&'static str, Code)>>) -> impl IntoView {
 ///     view! { <p>{move || tabs.get().len()}</p> }
+/// }
+/// ```
+///
+/// `fields = (...)` on an arg that is not a pair (or an `Option` or `Vec` of
+/// one) does not compile:
+///
+/// ```compile_fail,E0277
+/// use leptos::prelude::*;
+/// use theoria::story;
+///
+/// #[story(label(default = "hi", fields = ("a", "b")))]
+/// fn greeting(label: String) -> impl IntoView {
+///     view! { <p>{label}</p> }
 /// }
 /// ```
 ///
@@ -1645,14 +1724,112 @@ impl<T: Clone + Send + Sync + 'static> StoryArg for Choice<T> {
     }
 }
 
+fn option_arg<T: __private::Struct + Clone + Send + Sync + 'static>(
+    name: &'static str,
+    ty: &'static str,
+    start: Option<T>,
+    seed: impl FnOnce() -> T,
+    build: impl FnOnce(&'static str, &'static str, T) -> (Signal<T>, Arg),
+) -> (Signal<Option<T>>, Arg) {
+    let on = RwSignal::new(start.is_some());
+    let (fields, group) = build(name, ty, start.unwrap_or_else(seed));
+    let value = Signal::derive(move || on.get().then(|| fields.get()));
+    (value, group.switched(on).showing(value))
+}
+
+fn vec_arg<T: __private::Struct + Clone + Send + Sync + 'static>(
+    name: &'static str,
+    ty: &'static str,
+    start: Vec<T>,
+    seed: impl Fn() -> T + Send + Sync + 'static,
+    build: impl Fn(&'static str, &'static str, T) -> (Signal<T>, Arg) + Send + Sync + 'static,
+) -> (Signal<Vec<T>>, Arg) {
+    // A click runs under the panel's owner, which a redraw disposes, so
+    // an item is made under one the list keeps.
+    let owner = Owner::new();
+    let item = move |value: T| {
+        owner.with(|| {
+            let (value, arg) = build(name, T::label(), value);
+            (value, Arg { code: None, ..arg })
+        })
+    };
+    let first: Vec<_> = start.into_iter().map(&item).collect();
+    let items = RwSignal::new(first.clone());
+    let value = Signal::derive(move || {
+        items.with(|items| items.iter().map(|(value, _)| value.get()).collect())
+    });
+    let control = ListControl {
+        items: Signal::derive(move || {
+            items.with(|items| {
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (_, arg))| Arg {
+                        name: __private::intern(&format!("{name}[{index}]")),
+                        ..*arg
+                    })
+                    .collect()
+            })
+        }),
+        add: Callback::new(move |()| {
+            let next = item(seed());
+            items.update(|items| items.push(next));
+        }),
+        remove: Callback::new(move |index: usize| {
+            items.maybe_update(|items| {
+                let there = index < items.len();
+                if there {
+                    items.remove(index);
+                }
+                there
+            });
+        }),
+    };
+    let reset = Callback::new(move |()| {
+        items.maybe_update(|items| {
+            let edited = items
+                .iter()
+                .map(|(now, _)| now)
+                .ne(first.iter().map(|(was, _)| was));
+            if edited {
+                items.clone_from(&first);
+            }
+            edited
+        });
+        for (_, arg) in &first {
+            arg.reset();
+        }
+    });
+    let arg = Arg::of_args(name, ty, ArgControl::List(control), reset);
+    (value, arg.showing(value))
+}
+
+fn pair_arg<A, B>(
+    name: &'static str,
+    ty: &'static str,
+    start: (A, B),
+    labels: Option<(&'static str, &'static str)>,
+) -> (Signal<(A, B)>, Arg)
+where
+    A: __private::Field + std::fmt::Debug + __private::Code + Clone,
+    B: __private::Field + std::fmt::Debug + __private::Code + Clone,
+{
+    let (first, mut first_arg) = A::field("0", __private::type_label::<A>(), start.0);
+    let (second, mut second_arg) = B::field("1", __private::type_label::<B>(), start.1);
+    if let Some((first_label, second_label)) = labels {
+        first_arg = first_arg.with_label(first_label);
+        second_arg = second_arg.with_label(second_label);
+    }
+    __private::group(name, ty, vec![first_arg, second_arg], move || {
+        (first.get(), second.get())
+    })
+}
+
 impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Sealed for Option<T> {}
 
 impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Plain for Option<T> {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
-        let on = RwSignal::new(start.is_some());
-        let (fields, group) = T::arg(name, ty, start.unwrap_or_else(T::seed));
-        let value = Signal::derive(move || on.get().then(|| fields.get()));
-        (value, group.switched(on).showing(value))
+        option_arg(name, ty, start, T::seed, T::arg)
     }
 }
 
@@ -1669,59 +1846,7 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Sea
 
 impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Plain for Vec<T> {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
-        // A click runs under the panel's owner, which a redraw disposes, so
-        // an item is made under one the list keeps.
-        let owner = Owner::new();
-        let item = move |value: T| owner.with(|| __private::Field::field(name, T::label(), value));
-        let first: Vec<_> = start.into_iter().map(&item).collect();
-        let items = RwSignal::new(first.clone());
-        let value = Signal::derive(move || {
-            items.with(|items| items.iter().map(|(value, _)| value.get()).collect())
-        });
-        let control = ListControl {
-            items: Signal::derive(move || {
-                items.with(|items| {
-                    items
-                        .iter()
-                        .enumerate()
-                        .map(|(index, (_, arg))| Arg {
-                            name: __private::intern(&format!("{name}[{index}]")),
-                            ..*arg
-                        })
-                        .collect()
-                })
-            }),
-            add: Callback::new(move |()| {
-                let next = item(T::seed());
-                items.update(|items| items.push(next));
-            }),
-            remove: Callback::new(move |index: usize| {
-                items.maybe_update(|items| {
-                    let there = index < items.len();
-                    if there {
-                        items.remove(index);
-                    }
-                    there
-                });
-            }),
-        };
-        let reset = Callback::new(move |()| {
-            items.maybe_update(|items| {
-                let edited = items
-                    .iter()
-                    .map(|(now, _)| now)
-                    .ne(first.iter().map(|(was, _)| was));
-                if edited {
-                    items.clone_from(&first);
-                }
-                edited
-            });
-            for (_, arg) in &first {
-                arg.reset();
-            }
-        });
-        let arg = Arg::of_args(name, ty, ArgControl::List(control), reset);
-        (value, arg.showing(value))
+        vec_arg(name, ty, start, T::seed, T::arg)
     }
 }
 
@@ -1757,11 +1882,7 @@ where
     B: __private::Field + std::fmt::Debug + __private::Code + Clone,
 {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
-        let (first, first_arg) = A::field("0", __private::type_label::<A>(), start.0);
-        let (second, second_arg) = B::field("1", __private::type_label::<B>(), start.1);
-        __private::group(name, ty, vec![first_arg, second_arg], move || {
-            (first.get(), second.get())
-        })
+        pair_arg(name, ty, start, None)
     }
 }
 
@@ -1775,6 +1896,61 @@ where
 
     fn bind(signal: Signal<Self>) -> Self {
         signal.get()
+    }
+}
+
+impl<A, B> __private::PairArg for (A, B)
+where
+    A: __private::Field + std::fmt::Debug + __private::Code + Clone,
+    B: __private::Field + std::fmt::Debug + __private::Code + Clone,
+{
+    fn arg_with_fields(
+        name: &'static str,
+        ty: &'static str,
+        start: Self,
+        fields: (&'static str, &'static str),
+    ) -> (Signal<Self>, Arg) {
+        pair_arg(name, ty, start, Some(fields))
+    }
+}
+
+impl<A, B> __private::PairArg for Option<(A, B)>
+where
+    (A, B): __private::Struct + __private::Seeded + __private::PairArg,
+{
+    fn arg_with_fields(
+        name: &'static str,
+        ty: &'static str,
+        start: Self,
+        fields: (&'static str, &'static str),
+    ) -> (Signal<Self>, Arg) {
+        option_arg(
+            name,
+            ty,
+            start,
+            <(A, B) as __private::Seeded>::seed,
+            |n, t, v| <(A, B) as __private::PairArg>::arg_with_fields(n, t, v, fields),
+        )
+    }
+}
+
+impl<A, B> __private::PairArg for Vec<(A, B)>
+where
+    (A, B): __private::Struct + __private::Seeded + __private::PairArg,
+{
+    fn arg_with_fields(
+        name: &'static str,
+        ty: &'static str,
+        start: Self,
+        fields: (&'static str, &'static str),
+    ) -> (Signal<Self>, Arg) {
+        vec_arg(
+            name,
+            ty,
+            start,
+            <(A, B) as __private::Seeded>::seed,
+            move |n, t, v| <(A, B) as __private::PairArg>::arg_with_fields(n, t, v, fields),
+        )
     }
 }
 
@@ -4791,6 +4967,93 @@ mod pair_tests {
                 arg.code().unwrap().get_untracked(),
                 "Some(\n    (\n        \"\",\n        Code::Plain,\n    ),\n)"
             );
+        });
+    }
+
+    #[test]
+    fn a_tuple_variant_field_keeps_its_index_name_and_carries_its_label() {
+        #[derive(Clone, Debug, StoryArg)]
+        enum Snippet {
+            Text(#[story_arg(name = "code", lines)] String),
+        }
+
+        #[story(snippet = Snippet::Text("hi".into()))]
+        fn labelled_variant(snippet: Snippet) -> impl IntoView {
+            view! { <p>{format!("{snippet:?}")}</p> }
+        }
+
+        Owner::new().with(|| {
+            let story = labelled_variant();
+            let ArgControl::Variant(variant) = story.arg("snippet").unwrap().control() else {
+                panic!("`snippet` did not get a variant control");
+            };
+            let field = variant.arg("0").expect("tuple field");
+            assert_eq!(field.name(), "0");
+            assert_eq!(field.label(), Some("code"));
+            assert_eq!(field.rows(), Some(4));
+        });
+    }
+
+    #[test]
+    fn pair_fields_label_pair_option_and_vec_items_including_added_ones() {
+        #[story(
+            tab(
+                default = ("Shell", Code::Text("cargo test".into())),
+                fields = ("label", "code"),
+            ),
+            maybe(fields = ("label", "code")),
+            tabs(
+                default = vec![("Shell", Code::Plain)],
+                fields = ("label", "code"),
+            ),
+        )]
+        fn labelled_pairs(
+            tab: Signal<(&'static str, Code)>,
+            maybe: Signal<Option<(&'static str, Code)>>,
+            tabs: Signal<Vec<(&'static str, Code)>>,
+        ) -> impl IntoView {
+            view! { <p>{move || tab.get().0}{move || maybe.get().is_some()}{move || tabs.get().len()}</p> }
+        }
+
+        Owner::new().with(|| {
+            let story = labelled_pairs();
+
+            let pair = group_of(story.arg("tab").unwrap());
+            assert_eq!(pair.arg("0").unwrap().label(), Some("label"));
+            assert_eq!(pair.arg("1").unwrap().label(), Some("code"));
+
+            let maybe = group_of(story.arg("maybe").unwrap());
+            assert_eq!(maybe.arg("0").unwrap().label(), Some("label"));
+            assert_eq!(maybe.arg("1").unwrap().label(), Some("code"));
+
+            let ArgControl::List(list) = story.arg("tabs").unwrap().control() else {
+                panic!("`tabs` did not get a list control");
+            };
+            list.add();
+            for item in list.items() {
+                assert!(item.code().is_none());
+                let fields = group_of(item);
+                assert_eq!(fields.arg("0").unwrap().label(), Some("label"));
+                assert_eq!(fields.arg("1").unwrap().label(), Some("code"));
+            }
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "already has a label")]
+    fn a_second_label_on_an_arg_panics() {
+        Owner::new().with(|| {
+            let _ = Arg::new("0", "String", RwSignal::new(String::new()))
+                .with_label("first")
+                .with_label("second");
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "blank label")]
+    fn a_blank_label_on_an_arg_panics() {
+        Owner::new().with(|| {
+            let _ = Arg::new("0", "String", RwSignal::new(String::new())).with_label("   ");
         });
     }
 

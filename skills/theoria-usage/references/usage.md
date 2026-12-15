@@ -139,7 +139,10 @@
   one begin at `Default::default()`, so a field type without `Default` does
   not compile. Variant fields take the same `#[story_arg(color |
   length(..) | lines | skip)]` options and doc comments as struct fields;
-  the enum takes `#[story_arg(seed = ...)]` for an `Option` or a `Vec` of
+  a tuple variant's field also takes `#[story_arg(name = "code")]` (alone
+  or beside a control option, not `skip`) to show a display name beside its
+  index (`code · 0`) in the panel while keeping `"0"` as `Arg::name()`.
+  The enum takes `#[story_arg(seed = ...)]` for an `Option` or a `Vec` of
   it, and `#[story_arg(color)]` for its `&'static str` fields. Copy text
   qualifies each variant with the enum's name (`Code::Html(..)`). Its
   control is `ArgControl::Variant(variant)`: `variant.labels()`,
@@ -148,7 +151,12 @@
 - A pair `(A, B)` of field types (such as `(&'static str, Code)`) is a
   `StoryArg` and a field type: `ArgControl::Group` with two controls named
   `"0"` and `"1"`, and Copy text formatted as a tuple (`("Shell",
-  Code::Html(..))`). A `Vec<(A, B)>` is a list and an `Option<(A, B)>` is a
+  Code::Html(..))`). In `#[story(...)]`, an arg holding a pair, an
+  `Option<(A, B)>`, or a `Vec<(A, B)>` (or a `Signal` of one) can be
+  written `arg(default = ..., fields = ("label", "code"))` to show display
+  names beside `"0"` and `"1"` (`label · 0`, `code · 1`, including on items
+  Add appends) while keeping `"0"` and `"1"` as each field's `name()`. A
+  `Vec<(A, B)>` is a list and an `Option<(A, B)>` is a
   switched group when both `A` and `B` can be seeded: defaultable field types
   (`bool`, `f64`, `String`, `&'static str`, `Bounded`, `Color`, `Option`,
   `Vec`) seed at their default, and a derived struct or enum needs

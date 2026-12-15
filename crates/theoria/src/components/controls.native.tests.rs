@@ -751,3 +751,69 @@ fn a_unit_variant_renders_no_fields_under_its_menu() {
         "{dom}"
     );
 }
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = LabelledCode::Text(String::new()))]
+enum LabelledCode {
+    Text(#[story_arg(name = "code", lines)] String),
+}
+
+#[story(
+    tab(
+        default = ("main.rs", LabelledCode::Text("fn main() {}".into())),
+        fields = ("label", "code"),
+    )
+)]
+fn labelled_tab(tab: Signal<(&'static str, LabelledCode)>) -> impl IntoView {
+    view! { <p>{move || tab.get().0}</p> }
+}
+
+#[test]
+fn tuple_fields_with_labels_render_label_beside_index_while_keeping_index_aria_label() {
+    let dom = panel_of(labelled_tab());
+    let group = dom.find("[role=group][aria-label=tab]");
+    assert_eq!(
+        group.texts(".control-fields > .control-row > .control-head > .control-name"),
+        ["label · 0", "code · 1", "code · 0"],
+        "{dom}"
+    );
+    assert_eq!(
+        group
+            .find(".control-fields input[aria-label='0']")
+            .attr("value"),
+        Some("main.rs"),
+        "{dom}"
+    );
+    assert_eq!(
+        group
+            .find(".control-fields textarea[aria-label='0']")
+            .attr("rows"),
+        Some("4"),
+        "{dom}"
+    );
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Shade { ink: "#000" })]
+struct Shade {
+    ink: &'static str,
+}
+
+#[story(pair(default = (None, true), fields = ("shade", "active")))]
+fn pair_with_switched_field(pair: Signal<(Option<Shade>, bool)>) -> impl IntoView {
+    view! { <p>{move || pair.get().1}</p> }
+}
+
+#[test]
+fn a_switched_tuple_field_renders_its_label_beside_its_index() {
+    let dom = panel_of(pair_with_switched_field());
+    let group = dom.find("[role=group][aria-label=pair]");
+    assert_eq!(group.find(".control-switch").text(), "shade · 0", "{dom}");
+    assert_eq!(
+        group
+            .find(".control-switch input[type=checkbox]")
+            .attr("aria-label"),
+        Some("0"),
+        "{dom}"
+    );
+}

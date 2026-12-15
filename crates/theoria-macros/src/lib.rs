@@ -84,38 +84,151 @@ pub fn derive_story_arg(item: TokenStream) -> TokenStream {
         .into()
 }
 
-fn story_impl(attr: TokenStream2, item: TokenStream2) -> syn::Result<TokenStream2> {
-    let func: ItemFn = syn::parse2(item)?;
-    let overrides = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(attr)?;
+/// Per-parameter configuration from `#[story(arg = ..., arg(...))]`.
+#[derive(Default)]
+struct StoryArgConfig {
+    default: Option<Expr>,
+    fields: Option<(String, String)>,
+}
 
-    let params: HashSet<String> = func.sig.inputs.iter().filter_map(param_name).collect();
-
-    // `name = "..."` sets the story name; any other `key = expr` is a default for
-    // the matching arg.
-    let mut name_override: Option<Expr> = None;
-    let mut defaults: HashMap<String, Expr> = HashMap::new();
-    for meta in overrides {
-        let Meta::NameValue(nv) = meta else {
+/// Parse `fields = ("first", "second")` inside `#[story(arg(...))]`.
+fn pair_fields(expr: &Expr) -> syn::Result<(String, String)> {
+    let Expr::Tuple(tuple) = expr else {
+        return Err(syn::Error::new_spanned(
+            expr,
+            "`fields` takes two names, written `fields = (\"first\", \"second\")`",
+        ));
+    };
+    if tuple.elems.len() != 2 {
+        return Err(syn::Error::new_spanned(
+            tuple,
+            "`fields` takes two names, written `fields = (\"first\", \"second\")`",
+        ));
+    }
+    let mut parsed = Vec::with_capacity(2);
+    for elem in &tuple.elems {
+        let Expr::Lit(syn::ExprLit {
+            lit: Lit::Str(lit), ..
+        }) = elem
+        else {
             return Err(syn::Error::new_spanned(
-                meta,
-                "a #[story] entry is written `key = value`",
+                elem,
+                "each name in `fields` must be a string literal",
             ));
         };
-        let key = nv
-            .path
-            .get_ident()
-            .map_or_else(|| nv.path.to_token_stream().to_string(), arg_name);
-        if key == "name" {
-            name_override = Some(nv.value);
-        } else if params.contains(&key) {
-            defaults.insert(key, nv.value);
-        } else {
+        let value = lit.value();
+        if value.trim().is_empty() {
             return Err(syn::Error::new_spanned(
-                &nv.path,
+                lit,
+                "a field name in `fields` cannot be blank",
+            ));
+        }
+        parsed.push(value);
+    }
+    let second = parsed.pop().expect("two elements");
+    let first = parsed.pop().expect("two elements");
+    Ok((first, second))
+}
+
+/// Parse `arg(default = ..., fields = ("first", "second"))` in `#[story(...)]`.
+fn parse_story_arg_list(list: &syn::MetaList) -> syn::Result<StoryArgConfig> {
+    let mut config = StoryArgConfig::default();
+    list.parse_nested_meta(|meta| {
+        let opt = key(&meta.path);
+        match opt.as_str() {
+            "default" => {
+                let expr: Expr = meta.value()?.parse()?;
+                if config.default.replace(expr).is_some() {
+                    return Err(meta.error("`default` is given twice"));
+                }
+            }
+            "fields" => {
+                let expr: Expr = meta.value()?.parse()?;
+                let names = pair_fields(&expr)?;
+                if config.fields.replace(names).is_some() {
+                    return Err(meta.error("`fields` is given twice"));
+                }
+            }
+            _ => {
+                return Err(meta.error(format!(
+                    "`{}` is not a story arg option; expected `default` or `fields`",
+                    meta.path.to_token_stream(),
+                )));
+            }
+        }
+        Ok(())
+    })?;
+    if config.default.is_none() && config.fields.is_none() {
+        return Err(syn::Error::new_spanned(
+            list,
+            "an arg option list needs at least one entry (`default` or `fields`)",
+        ));
+    }
+    Ok(config)
+}
+
+/// Parse `#[story(...)]` entries into the optional story name and per-arg
+/// configuration.
+fn parse_story_entries(
+    attr: TokenStream2,
+    params: &HashSet<String>,
+) -> syn::Result<(Option<Expr>, HashMap<String, StoryArgConfig>)> {
+    let overrides = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(attr)?;
+    let mut name_override: Option<Expr> = None;
+    let mut configs: HashMap<String, StoryArgConfig> = HashMap::new();
+    for meta in overrides {
+        if let Meta::Path(path) = meta {
+            return Err(syn::Error::new_spanned(
+                path,
+                "a #[story] entry is written `key = value` or `key(default = ..., fields = ...)`",
+            ));
+        }
+        let path = meta.path();
+        let key = path
+            .get_ident()
+            .map_or_else(|| path.to_token_stream().to_string(), arg_name);
+        if key == "name" {
+            match meta {
+                Meta::NameValue(nv) => name_override = Some(nv.value),
+                Meta::List(list) => {
+                    return Err(syn::Error::new_spanned(
+                        list,
+                        "story `name` is written `name = \"...\"`",
+                    ));
+                }
+                Meta::Path(_) => unreachable!("handled above"),
+            }
+            continue;
+        }
+        if !params.contains(&key) {
+            return Err(syn::Error::new_spanned(
+                path,
                 format!("`{key}` is not a parameter of this story"),
             ));
         }
+        if configs.contains_key(&key) {
+            return Err(syn::Error::new_spanned(
+                path,
+                format!("`{key}` is given twice"),
+            ));
+        }
+        let config = match meta {
+            Meta::NameValue(nv) => StoryArgConfig {
+                default: Some(nv.value),
+                fields: None,
+            },
+            Meta::List(list) => parse_story_arg_list(&list)?,
+            Meta::Path(_) => unreachable!("handled above"),
+        };
+        configs.insert(key, config);
     }
+    Ok((name_override, configs))
+}
+
+fn story_impl(attr: TokenStream2, item: TokenStream2) -> syn::Result<TokenStream2> {
+    let func: ItemFn = syn::parse2(item)?;
+    let params: HashSet<String> = func.sig.inputs.iter().filter_map(param_name).collect();
+    let (name_override, configs) = parse_story_entries(attr, &params)?;
 
     let fname = func.sig.ident.clone();
     let story_name: Expr = name_override.unwrap_or_else(|| {
@@ -128,7 +241,7 @@ fn story_impl(attr: TokenStream2, item: TokenStream2) -> syn::Result<TokenStream
         .sig
         .inputs
         .iter()
-        .map(|input| story_arg(input, &defaults))
+        .map(|input| story_arg(input, &configs))
         .collect::<syn::Result<Vec<_>>>()?;
     let sig_lets = args.iter().map(|a| &a.sig_let);
     let get_lets = args.iter().map(|a| &a.get_let);
@@ -181,7 +294,7 @@ struct ArgTokens {
     entry: TokenStream2,
 }
 
-fn story_arg(input: &FnArg, defaults: &HashMap<String, Expr>) -> syn::Result<ArgTokens> {
+fn story_arg(input: &FnArg, configs: &HashMap<String, StoryArgConfig>) -> syn::Result<ArgTokens> {
     let FnArg::Typed(pt) = input else {
         return Err(syn::Error::new_spanned(
             input,
@@ -211,7 +324,8 @@ fn story_arg(input: &FnArg, defaults: &HashMap<String, Expr>) -> syn::Result<Arg
     // impl is reported at the parameter, not at the attribute.
     let span = ty.span();
     let arg = quote_spanned!(span=> <#ty as theoria::StoryArg>);
-    let default = defaults.get(&name).map_or_else(
+    let config = configs.get(&name);
+    let default = config.and_then(|c| c.default.as_ref()).map_or_else(
         || quote_spanned!(span=> <#arg::Value as ::core::default::Default>::default()),
         |given| {
             quote_spanned!(span=>
@@ -219,10 +333,23 @@ fn story_arg(input: &FnArg, defaults: &HashMap<String, Expr>) -> syn::Result<Arg
             )
         },
     );
+    let build = if let Some((first, second)) = config.and_then(|c| c.fields.as_ref()) {
+        quote_spanned! {span=>
+            <#arg::Value as theoria::__private::PairArg>::arg_with_fields(
+                #name,
+                #label,
+                #default,
+                (#first, #second),
+            )
+        }
+    } else {
+        quote_spanned! {span=>
+            <#arg::Value as theoria::__private::Plain>::arg(#name, #label, #default)
+        }
+    };
     Ok(ArgTokens {
         sig_let: quote_spanned! {span=>
-            let (#read_ident, #arg_ident) =
-                <#arg::Value as theoria::__private::Plain>::arg(#name, #label, #default);
+            let (#read_ident, #arg_ident) = #build;
         },
         get_let: quote_spanned!(span=> let #mutability #ident: #ty = #arg::bind(#read_ident);),
         entry: quote!(#arg_ident),
@@ -474,23 +601,54 @@ fn item_options(attrs: &[Attribute]) -> syn::Result<ItemOptions> {
     Ok(found)
 }
 
-/// The `#[story_arg(...)]` option on the field called `field`, if any.
-/// Each field takes at most one option, so any second option is refused on
-/// the spot instead of through a pairwise conflict table.
-fn field_option(attrs: &[Attribute], field: &str) -> syn::Result<Option<(Span, FieldKind)>> {
+/// Parsed `#[story_arg(...)]` options on a single field.
+struct FieldOptions {
+    kind: Option<(Span, FieldKind)>,
+    display_name: Option<String>,
+}
+
+/// The `#[story_arg(...)]` options on the field called `field`.
+/// Each field takes at most one control-kind option (`color`, `skip`, `length`,
+/// `lines`), plus an optional `name = "..."` on a tuple variant's field.
+fn field_options(attrs: &[Attribute], field: &str, named: bool) -> syn::Result<FieldOptions> {
     let mut slot: Option<(Span, &'static str, FieldKind)> = None;
+    let mut display_name: Option<(Span, String)> = None;
     for attr in attrs.iter().filter(|a| a.path().is_ident("story_arg")) {
         attr.parse_nested_meta(|meta| {
             let span = meta.path.span();
             let key = key(&meta.path);
+            if key == "name" {
+                if named {
+                    return Err(meta.error(format!(
+                        "#[story_arg(name = ...)] is for a tuple variant's field, not `{field}`"
+                    )));
+                }
+                let text: syn::LitStr = meta.value()?.parse()?;
+                let value = text.value();
+                if value.trim().is_empty() {
+                    return Err(syn::Error::new_spanned(
+                        text,
+                        "a field's `name` cannot be blank",
+                    ));
+                }
+                if display_name.replace((span, value)).is_some() {
+                    return Err(meta.error("`name` is given twice"));
+                }
+                return Ok(());
+            }
             let (name, kind) = match key.as_str() {
                 "color" => ("color", FieldKind::Color),
                 "skip" => ("skip", FieldKind::Skip),
                 "length" => ("length", FieldKind::Length(length(&meta, field)?)),
                 "lines" => ("lines", FieldKind::Lines(lines(&meta, field)?)),
                 _ => {
+                    let expected = if named {
+                        "`color`, `skip`, `length`, or `lines`"
+                    } else {
+                        "`color`, `skip`, `length`, `lines`, or `name`"
+                    };
                     return Err(meta.error(format!(
-                        "`{}` is not a story_arg option here; expected `color`, `skip`, `length`, or `lines`",
+                        "`{}` is not a story_arg option here; expected {expected}",
                         meta.path.to_token_stream(),
                     )));
                 }
@@ -499,15 +657,22 @@ fn field_option(attrs: &[Attribute], field: &str) -> syn::Result<Option<(Span, F
                 if *prev == name {
                     return Err(meta.error(format!("`{name}` is given twice")));
                 }
-                return Err(meta.error(format!(
-                    "`{field}` cannot be both `{prev}` and `{name}`"
-                )));
+                return Err(meta.error(format!("`{field}` cannot be both `{prev}` and `{name}`")));
             }
             slot = Some((span, name, kind));
             Ok(())
         })?;
     }
-    Ok(slot.map(|(span, _, kind)| (span, kind)))
+    if let (Some((name_span, _)), Some((_, _, FieldKind::Skip))) = (&display_name, &slot) {
+        return Err(syn::Error::new(
+            *name_span,
+            format!("`{field}` cannot be both `skip` and `name`"),
+        ));
+    }
+    Ok(FieldOptions {
+        kind: slot.map(|(span, _, kind)| (span, kind)),
+        display_name: display_name.map(|(_, value)| value),
+    })
 }
 
 /// Whether `ty` is written `&'static str`.
@@ -550,23 +715,25 @@ fn resolve_field_kind(
     name: &str,
     every_str_a_color: Option<Span>,
     colors_a_str: &mut bool,
-) -> syn::Result<FieldKind> {
-    match field_option(&field.attrs, name)? {
+) -> syn::Result<(FieldKind, Option<String>)> {
+    let opts = field_options(&field.attrs, name, field.ident.is_some())?;
+    let kind = match opts.kind {
         Some((span, FieldKind::Color))
             if every_str_a_color.is_some() && is_static_str(&field.ty) =>
         {
-            Err(syn::Error::new(
+            return Err(syn::Error::new(
                 span,
                 format!("`{name}` is already a color, from the item's #[story_arg(color)]"),
-            ))
+            ));
         }
-        Some((_, kind)) => Ok(kind),
+        Some((_, kind)) => kind,
         None if every_str_a_color.is_some() && is_static_str(&field.ty) => {
             *colors_a_str = true;
-            Ok(FieldKind::Color)
+            FieldKind::Color
         }
-        None => Ok(FieldKind::Typed),
-    }
+        None => FieldKind::Typed,
+    };
+    Ok((kind, opts.display_name))
 }
 
 /// How each field gets its value, from the struct's and the fields'
@@ -581,12 +748,8 @@ fn field_kinds(
     let mut colors_a_str = false;
     for field in fields {
         let name = field.ident.as_ref().map_or_else(String::new, arg_name);
-        kinds.push(resolve_field_kind(
-            field,
-            &name,
-            every_str_a_color,
-            &mut colors_a_str,
-        )?);
+        let (kind, _) = resolve_field_kind(field, &name, every_str_a_color, &mut colors_a_str)?;
+        kinds.push(kind);
     }
     if let Some(color) = every_str_a_color
         && !colors_a_str
@@ -826,7 +989,8 @@ fn enum_variant_parts(
             .ident
             .as_ref()
             .map_or_else(|| fi.to_string(), arg_name);
-        let kind = resolve_field_kind(field, &name, every_str_a_color, colors_a_str)?;
+        let (kind, display_name) =
+            resolve_field_kind(field, &name, every_str_a_color, colors_a_str)?;
         let ty = &field.ty;
         let slot = format_ident!("__slot_{vi}_{fi}");
         let pat = format_ident!("__f_{fi}");
@@ -853,11 +1017,11 @@ fn enum_variant_parts(
                 format_ident!("__read_{vi}_{fi}"),
                 format_ident!("__arg_{vi}_{fi}"),
             );
-            let described =
-                doc_text(&field.attrs).map(|doc| quote!(let #arg = #arg.with_description(#doc);));
+            let described = doc_text(&field.attrs).map(|doc| quote!(.with_description(#doc)));
+            let labelled = display_name.map(|label| quote!(.with_label(#label)));
             lets.push(quote! {
                 let (#read, #arg) = #build;
-                #described
+                let #arg = #arg #described #labelled;
             });
             v_args.push(arg);
             quote!(theoria::__private::read(#read))
@@ -1819,5 +1983,163 @@ mod tests {
             arg.is_err(),
             "a tuple pattern has no one name for its control"
         );
+    }
+
+    #[test]
+    fn name_on_a_named_field_is_refused() {
+        for (kind, input) in [
+            (
+                "struct field",
+                quote!(
+                    struct Tab {
+                        #[story_arg(name = "title")]
+                        label: String,
+                    }
+                ),
+            ),
+            (
+                "enum struct variant field",
+                quote!(
+                    enum Code {
+                        Custom {
+                            #[story_arg(name = "title")]
+                            label: String,
+                        },
+                    }
+                ),
+            ),
+        ] {
+            let err = refused(input);
+            assert!(err.contains("tuple variant"), "{kind}: got: {err}");
+        }
+    }
+
+    #[test]
+    fn a_blank_field_name_is_refused() {
+        let err = refused(quote!(
+            enum Code {
+                Text(#[story_arg(name = "  ")] String),
+            }
+        ));
+        assert!(err.contains("blank"), "got: {err}");
+    }
+
+    #[test]
+    fn a_duplicate_field_name_is_refused() {
+        let err = refused(quote!(
+            enum Code {
+                Text(#[story_arg(name = "a", name = "b")] String),
+            }
+        ));
+        assert!(err.contains("`name` is given twice"), "got: {err}");
+    }
+
+    #[test]
+    fn field_name_with_skip_is_refused_in_either_order() {
+        for (order, attr) in [
+            ("name then skip", quote!(name = "code", skip)),
+            ("skip then name", quote!(skip, name = "code")),
+        ] {
+            let err = refused(quote!(
+                enum Code {
+                    Text(#[story_arg(#attr)] String),
+                }
+            ));
+            assert!(
+                err.contains("cannot be both `skip` and `name`"),
+                "{order}: got: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn fields_with_wrong_shape_or_arity_is_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        for (case, attr) in [
+            ("one element", quote!(tabs(fields = ("only",)))),
+            ("three elements", quote!(tabs(fields = ("a", "b", "c")))),
+            ("non-tuple", quote!(tabs(fields = "a"))),
+        ] {
+            let err = refused_story(attr, &params);
+            assert!(err.contains("two"), "{case}: got: {err}");
+        }
+    }
+
+    #[test]
+    fn fields_with_non_string_element_is_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        let err = refused_story(quote!(tabs(fields = ("a", 1))), &params);
+        assert!(err.contains("string literal"), "got: {err}");
+    }
+
+    #[test]
+    fn fields_with_blank_name_is_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        let err = refused_story(quote!(tabs(fields = ("a", "  "))), &params);
+        assert!(err.contains("blank"), "got: {err}");
+    }
+
+    #[test]
+    fn empty_story_arg_list_is_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        let err = refused_story(quote!(tabs()), &params);
+        assert!(err.contains("at least one entry"), "got: {err}");
+    }
+
+    #[test]
+    fn duplicate_story_arg_options_are_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        for (opt, attr) in [
+            (
+                "fields",
+                quote!(tabs(fields = ("a", "b"), fields = ("c", "d"))),
+            ),
+            ("default", quote!(tabs(default = vec![], default = vec![]))),
+        ] {
+            let err = refused_story(attr, &params);
+            assert!(
+                err.contains(&format!("`{opt}` is given twice")),
+                "{opt}: got: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_story_arg_entry_is_refused_in_either_order() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        for (order, attr) in [
+            (
+                "value then list",
+                quote!(tabs = vec![], tabs(fields = ("a", "b"))),
+            ),
+            (
+                "list then value",
+                quote!(tabs(fields = ("a", "b")), tabs = vec![]),
+            ),
+        ] {
+            let err = refused_story(attr, &params);
+            assert!(err.contains("`tabs` is given twice"), "{order}: got: {err}");
+        }
+    }
+
+    #[test]
+    fn unknown_story_arg_option_is_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        let err = refused_story(quote!(tabs(bogus = 1)), &params);
+        assert!(err.contains("bogus"), "got: {err}");
+    }
+
+    #[test]
+    fn story_name_as_option_list_is_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        let err = refused_story(quote!(name(default = "x")), &params);
+        assert!(err.contains("name"), "got: {err}");
+    }
+
+    #[test]
+    fn unknown_parameter_as_option_list_is_refused() {
+        let params = quote!(tabs: Vec<(&'static str, f64)>);
+        let err = refused_story(quote!(other(fields = ("a", "b"))), &params);
+        assert!(err.contains("not a parameter"), "got: {err}");
     }
 }

@@ -283,19 +283,23 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
             </button>
         }
     });
+    let heading = match arg.label() {
+        Some(label) => std::borrow::Cow::Owned(format!("{label} · {name}")),
+        None => std::borrow::Cow::Borrowed(name),
+    };
     let (head, body) = match switch {
         Some(on) => (
             view! {
                 <label class="control-name control-switch">
                     {widget(name, ArgControl::Bool(on), None)}
-                    {name}
+                    {heading}
                 </label>
             }
             .into_any(),
             (move || on.get().then(body)).into_any(),
         ),
         None => (
-            view! { <span class="control-name">{name}</span> }.into_any(),
+            view! { <span class="control-name">{heading}</span> }.into_any(),
             body(),
         ),
     };
