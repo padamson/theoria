@@ -888,9 +888,12 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "`Signal<{Self}>` cannot be a #[story] arg",
         label = "no control for a signal of this type",
-        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, or an `Option` or a `Vec` of one with a seed"
+        note = "a Signal arg holds a bool, f64, String, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, or an `Option` or a `Vec` of one"
     )]
-    pub trait Plain: super::StoryArg<Value = Self> + Clone + Send + Sync + 'static {
+    pub trait Signalable: super::StoryArg<Value = Self> + Clone + Send + Sync + 'static {}
+
+    /// A story arg that builds its controls without an explicit per-arg seed.
+    pub trait Plain: Signalable {
         /// The arg's value, read from its controls, and the arg.
         fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg);
     }
@@ -907,6 +910,39 @@ pub mod __private {
             name: &'static str,
             ty: &'static str,
             start: Self,
+            fields: (&'static str, &'static str),
+        ) -> (Signal<Self>, Arg);
+    }
+
+    /// An `Option<T>` or `Vec<T>` arg whose seed is given per arg via
+    /// `seed = <expr>` in `#[story(...)]`, without requiring `T: Seeded`.
+    #[diagnostic::on_unimplemented(
+        message = "`seed = ...` is for an `Option` or a `Vec` arg, not `{Self}`",
+        label = "not an `Option` or `Vec` of a StoryArg struct, enum, or pair"
+    )]
+    pub trait SeedArg: Signalable {
+        type Seed: Clone + Send + Sync + 'static;
+
+        fn arg_with_seed(
+            name: &'static str,
+            ty: &'static str,
+            start: Self,
+            seed: Self::Seed,
+        ) -> (Signal<Self>, Arg);
+    }
+
+    /// An `Option<(A, B)>` or `Vec<(A, B)>` arg given both `seed = <expr>` and
+    /// `fields = ("first", "second")` in `#[story(...)]`.
+    #[diagnostic::on_unimplemented(
+        message = "`seed = ...` with `fields = (...)` is for an `Option` or a `Vec` of pairs `(A, B)`, not `{Self}`",
+        label = "not an `Option` or `Vec` of pairs"
+    )]
+    pub trait SeedPairArg: SeedArg {
+        fn arg_with_seed_and_fields(
+            name: &'static str,
+            ty: &'static str,
+            start: Self,
+            seed: Self::Seed,
             fields: (&'static str, &'static str),
         ) -> (Signal<Self>, Arg);
     }
@@ -1194,7 +1230,7 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "an `Option` or a `Vec` of `{Self}` needs a seed for its fields",
         label = "`{Self}` has no seed",
-        note = "give the type #[story_arg(seed = ...)], where an `Option` of it starts its fields when it starts at `None`, and a list starts an item it adds"
+        note = "give the type #[story_arg(seed = ...)], or pass `seed = ...` on the arg in #[story(...)]"
     )]
     pub trait Seeded: Sized {
         fn seed() -> Self;
@@ -1464,17 +1500,16 @@ pub mod __private {
 /// Copy text formats as a tuple. Pass `fields = ("label", "code")` on the arg
 /// in `#[story(...)]` to show display names beside those indices (`label · 0`)
 /// while keeping `"0"` and `"1"` as the fields' names; tuple enum variant
-/// fields take `#[story_arg(name = "code")]` for the same display name. A
-/// `Vec<(A, B)>` is a list and an `Option<(A, B)>` is a switched group when
-/// both `A` and `B` have a seed (defaultable field types seed at their
-/// default; a derived struct or enum needs `#[story_arg(seed = ...)]`):
+/// fields take `#[story_arg(name = "code")]` for the same display name. An
+/// `Option` or `Vec` arg can also take `seed = <value>` in `#[story(...)]` to
+/// supply its own seed (what Add appends, or where an `Option` starts from
+/// `None`) without requiring `#[story_arg(seed = ...)]` on the element type:
 ///
 /// ```
 /// use leptos::prelude::*;
 /// use theoria::{StoryArg, story};
 ///
 /// #[derive(Clone, Debug, StoryArg)]
-/// #[story_arg(seed = Code::Plain)]
 /// enum Code {
 ///     Plain,
 ///     Text(#[story_arg(name = "code", lines)] String),
@@ -1483,6 +1518,7 @@ pub mod __private {
 /// #[story(
 ///     tabs(
 ///         default = vec![("Shell", Code::Text("cargo test".into()))],
+///         seed = ("New tab", Code::Text("fn main() {}".into())),
 ///         fields = ("label", "code"),
 ///     )
 /// )]
@@ -1501,6 +1537,53 @@ pub mod __private {
 /// #[story(label(default = "hi", fields = ("a", "b")))]
 /// fn greeting(label: String) -> impl IntoView {
 ///     view! { <p>{label}</p> }
+/// }
+/// ```
+///
+/// `seed = ...` on an arg that is not an `Option` or a `Vec` does not compile:
+///
+/// ```compile_fail,E0277
+/// use leptos::prelude::*;
+/// use theoria::story;
+///
+/// #[story(label(seed = "hi"))]
+/// fn greeting(label: String) -> impl IntoView {
+///     view! { <p>{label}</p> }
+/// }
+/// ```
+///
+/// `seed = ...` with `fields = (...)` on a `Vec` of a struct (not a pair) does
+/// not compile:
+///
+/// ```compile_fail,E0277
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// struct Tab {
+///     label: String,
+/// }
+///
+/// #[story(tabs(seed = Tab { label: "New".into() }, fields = ("a", "b")))]
+/// fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
+///     view! { <p>{tabs.len()}</p> }
+/// }
+/// ```
+///
+/// A per-arg `seed` of the wrong type does not compile:
+///
+/// ```compile_fail,E0308
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// struct Tab {
+///     label: String,
+/// }
+///
+/// #[story(tabs(seed = 5))]
+/// fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
+///     view! { <p>{tabs.len()}</p> }
 /// }
 /// ```
 ///
@@ -1651,6 +1734,8 @@ macro_rules! value_arg {
             }
         }
 
+        impl __private::Signalable for $ty {}
+
         impl __private::Plain for $ty {
             fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
                 __private::leaf(name, ty, start)
@@ -1708,6 +1793,8 @@ impl<T: Clone + Send + Sync + 'static> __private::Leaf for Choice<T> {
         self.selected == other.selected
     }
 }
+
+impl<T: Clone + Send + Sync + 'static> __private::Signalable for Choice<T> {}
 
 impl<T: Clone + Send + Sync + 'static> __private::Plain for Choice<T> {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
@@ -1825,7 +1912,9 @@ where
     })
 }
 
-impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Sealed for Option<T> {}
+impl<T: __private::Struct + __private::Plain> __private::Sealed for Option<T> {}
+
+impl<T: __private::Struct + __private::Plain> __private::Signalable for Option<T> {}
 
 impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Plain for Option<T> {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
@@ -1833,7 +1922,20 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Pla
     }
 }
 
-impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for Option<T> {
+impl<T: __private::Struct + __private::Plain> __private::SeedArg for Option<T> {
+    type Seed = T;
+
+    fn arg_with_seed(
+        name: &'static str,
+        ty: &'static str,
+        start: Self,
+        seed: Self::Seed,
+    ) -> (Signal<Self>, Arg) {
+        option_arg(name, ty, start, move || seed, T::arg)
+    }
+}
+
+impl<T: __private::Struct + __private::Plain> StoryArg for Option<T> {
     type Value = Self;
     type Init = Self;
 
@@ -1842,7 +1944,9 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for O
     }
 }
 
-impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Sealed for Vec<T> {}
+impl<T: __private::Struct + __private::Plain> __private::Sealed for Vec<T> {}
+
+impl<T: __private::Struct + __private::Plain> __private::Signalable for Vec<T> {}
 
 impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Plain for Vec<T> {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
@@ -1850,7 +1954,20 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Pla
     }
 }
 
-impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for Vec<T> {
+impl<T: __private::Struct + __private::Plain> __private::SeedArg for Vec<T> {
+    type Seed = T;
+
+    fn arg_with_seed(
+        name: &'static str,
+        ty: &'static str,
+        start: Self,
+        seed: Self::Seed,
+    ) -> (Signal<Self>, Arg) {
+        vec_arg(name, ty, start, move || seed.clone(), T::arg)
+    }
+}
+
+impl<T: __private::Struct + __private::Plain> StoryArg for Vec<T> {
     type Value = Self;
     type Init = Self;
 
@@ -1860,6 +1977,13 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> StoryArg for V
 }
 
 impl<A, B> __private::Sealed for (A, B)
+where
+    A: __private::Field + std::fmt::Debug + __private::Code + Clone,
+    B: __private::Field + std::fmt::Debug + __private::Code + Clone,
+{
+}
+
+impl<A, B> __private::Signalable for (A, B)
 where
     A: __private::Field + std::fmt::Debug + __private::Code + Clone,
     B: __private::Field + std::fmt::Debug + __private::Code + Clone,
@@ -1954,9 +2078,51 @@ where
     }
 }
 
-impl<T: __private::Plain> __private::Sealed for Signal<T> {}
+impl<A, B> __private::SeedPairArg for Option<(A, B)>
+where
+    (A, B): __private::Struct + __private::PairArg,
+{
+    fn arg_with_seed_and_fields(
+        name: &'static str,
+        ty: &'static str,
+        start: Self,
+        seed: Self::Seed,
+        fields: (&'static str, &'static str),
+    ) -> (Signal<Self>, Arg) {
+        option_arg(
+            name,
+            ty,
+            start,
+            move || seed,
+            |n, t, v| <(A, B) as __private::PairArg>::arg_with_fields(n, t, v, fields),
+        )
+    }
+}
 
-impl<T: __private::Plain> StoryArg for Signal<T> {
+impl<A, B> __private::SeedPairArg for Vec<(A, B)>
+where
+    (A, B): __private::Struct + __private::PairArg,
+{
+    fn arg_with_seed_and_fields(
+        name: &'static str,
+        ty: &'static str,
+        start: Self,
+        seed: Self::Seed,
+        fields: (&'static str, &'static str),
+    ) -> (Signal<Self>, Arg) {
+        vec_arg(
+            name,
+            ty,
+            start,
+            move || seed.clone(),
+            move |n, t, v| <(A, B) as __private::PairArg>::arg_with_fields(n, t, v, fields),
+        )
+    }
+}
+
+impl<T: __private::Signalable> __private::Sealed for Signal<T> {}
+
+impl<T: __private::Signalable> StoryArg for Signal<T> {
     type Value = T;
     type Init = T::Init;
 
@@ -5055,6 +5221,108 @@ mod pair_tests {
         Owner::new().with(|| {
             let _ = Arg::new("0", "String", RwSignal::new(String::new())).with_label("   ");
         });
+    }
+
+    #[derive(Clone, Debug, PartialEq, StoryArg)]
+    enum UnseededCode {
+        Text(#[story_arg(name = "code", lines)] String),
+        Html(#[story_arg(name = "code", lines)] String),
+    }
+
+    #[test]
+    fn per_arg_seed_works_for_option_and_vec_without_a_type_seed() {
+        #[story(
+            maybe(seed = UnseededCode::Text("from option".into())),
+            items(
+                default = vec![UnseededCode::Html("<b>a</b>".into())],
+                seed = UnseededCode::Text("added".into()),
+            ),
+        )]
+        fn unseeded_containers(
+            maybe: Signal<Option<UnseededCode>>,
+            items: Signal<Vec<UnseededCode>>,
+        ) -> impl IntoView {
+            view! { <p>{move || format!("{:?}|{:?}", maybe.get(), items.get())}</p> }
+        }
+
+        let dom = leptotes::dom(|| {
+            let story = unseeded_containers();
+            story.view_after(|c| {
+                c.arg("maybe").set_switch(true);
+                c.arg("items").add();
+            })
+        });
+        assert_eq!(
+            dom.find("p").text(),
+            "Some(Text(\"from option\"))|[Html(\"<b>a</b>\"), Text(\"added\")]",
+            "{dom}"
+        );
+    }
+
+    #[test]
+    fn per_arg_seed_and_fields_work_together_on_option_and_vec_of_unseeded_pairs() {
+        #[story(
+            maybe(
+                seed = ("build.rs", UnseededCode::Text("fn main() {}".into())),
+                fields = ("label", "code"),
+            ),
+            tabs(
+                default = vec![("main.rs", UnseededCode::Html("<b>hi</b>".into()))],
+                seed = ("New tab", UnseededCode::Text("fn main() {}".into())),
+                fields = ("label", "code"),
+            ),
+        )]
+        fn seeded_labelled_pairs(
+            maybe: Signal<Option<(&'static str, UnseededCode)>>,
+            tabs: Signal<Vec<(&'static str, UnseededCode)>>,
+        ) -> impl IntoView {
+            view! { <p>{move || format!("{:?}|{:?}", maybe.get(), tabs.get())}</p> }
+        }
+
+        let dom = leptotes::dom(|| {
+            let story = seeded_labelled_pairs();
+            let maybe = group_of(story.arg("maybe").unwrap());
+            assert_eq!(maybe.arg("0").unwrap().label(), Some("label"));
+            assert_eq!(maybe.arg("1").unwrap().label(), Some("code"));
+
+            let ArgControl::List(list) = story.arg("tabs").unwrap().control() else {
+                panic!("`tabs` did not get a list control");
+            };
+            list.add();
+            for item in list.items() {
+                let fields = group_of(item);
+                assert_eq!(fields.arg("0").unwrap().label(), Some("label"));
+                assert_eq!(fields.arg("1").unwrap().label(), Some("code"));
+            }
+
+            story.view_after(|c| {
+                c.arg("maybe").set_switch(true);
+            })
+        });
+        assert_eq!(
+            dom.find("p").text(),
+            "Some((\"build.rs\", Text(\"fn main() {}\")))|[(\"main.rs\", Html(\"<b>hi</b>\")), (\"New tab\", Text(\"fn main() {}\"))]",
+            "{dom}"
+        );
+    }
+
+    #[test]
+    fn per_arg_seed_overrides_a_types_own_seed() {
+        #[story(tabs(seed = ("Custom", Code::Text("cargo test".into()))))]
+        fn overridden_seed(tabs: Signal<Vec<(&'static str, Code)>>) -> impl IntoView {
+            view! { <p>{move || format!("{:?}", tabs.get())}</p> }
+        }
+
+        let dom = leptotes::dom(|| {
+            overridden_seed().view_after(|c| {
+                c.arg("tabs").add();
+            })
+        });
+        assert_eq!(
+            dom.find("p").text(),
+            "[(\"Custom\", Text(\"cargo test\"))]",
+            "{dom}"
+        );
     }
 
     #[story(

@@ -155,13 +155,20 @@
   `Option<(A, B)>`, or a `Vec<(A, B)>` (or a `Signal` of one) can be
   written `arg(default = ..., fields = ("label", "code"))` to show display
   names beside `"0"` and `"1"` (`label · 0`, `code · 1`, including on items
-  Add appends) while keeping `"0"` and `"1"` as each field's `name()`. A
+  Add appends) while keeping `"0"` and `"1"` as each field's `name()`. Any
+  `Option<T>` or `Vec<T>` arg (for a derived struct, enum, or pair,
+  combinable with `fields = (...)` on `Option<(A, B)>` and `Vec<(A, B)>`)
+  also takes `seed = <value>` inside `arg(...)` in `#[story(...)]`, which
+  sets what Add appends or where an `Option` starts from `None` without
+  requiring `#[story_arg(seed = ...)]` on `T` (and overrides a type-level
+  seed when one exists). Without a per-arg seed (or as a field), a
   `Vec<(A, B)>` is a list and an `Option<(A, B)>` is a
   switched group when both `A` and `B` can be seeded: defaultable field types
   (`bool`, `f64`, `String`, `&'static str`, `Bounded`, `Color`, `Option`,
   `Vec`) seed at their default, and a derived struct or enum needs
-  `#[story_arg(seed = ...)]`. A pair holding an unseeded struct or enum, or
-  a `Choice`, works as an arg or a field but not in a `Vec` or `Option`.
+  `#[story_arg(seed = ...)]`. Without a per-arg `seed`, a pair holding an
+  unseeded struct or enum, or a `Choice`, works as an arg or a field but
+  not in a `Vec` or `Option`.
 - A `T` parameter is read inside the generated view closure, so an edit to
   it runs the whole body again (and resets any signal the body creates). A
   `Signal<T>` parameter is the arg's signal, the same one on every run,

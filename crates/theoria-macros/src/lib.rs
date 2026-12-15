@@ -88,6 +88,7 @@ pub fn derive_story_arg(item: TokenStream) -> TokenStream {
 #[derive(Default)]
 struct StoryArgConfig {
     default: Option<Expr>,
+    seed: Option<Expr>,
     fields: Option<(String, String)>,
 }
 
@@ -142,6 +143,12 @@ fn parse_story_arg_list(list: &syn::MetaList) -> syn::Result<StoryArgConfig> {
                     return Err(meta.error("`default` is given twice"));
                 }
             }
+            "seed" => {
+                let expr: Expr = meta.value()?.parse()?;
+                if config.seed.replace(expr).is_some() {
+                    return Err(meta.error("`seed` is given twice"));
+                }
+            }
             "fields" => {
                 let expr: Expr = meta.value()?.parse()?;
                 let names = pair_fields(&expr)?;
@@ -151,17 +158,17 @@ fn parse_story_arg_list(list: &syn::MetaList) -> syn::Result<StoryArgConfig> {
             }
             _ => {
                 return Err(meta.error(format!(
-                    "`{}` is not a story arg option; expected `default` or `fields`",
+                    "`{}` is not a story arg option; expected `default`, `seed`, or `fields`",
                     meta.path.to_token_stream(),
                 )));
             }
         }
         Ok(())
     })?;
-    if config.default.is_none() && config.fields.is_none() {
+    if config.default.is_none() && config.seed.is_none() && config.fields.is_none() {
         return Err(syn::Error::new_spanned(
             list,
-            "an arg option list needs at least one entry (`default` or `fields`)",
+            "an arg option list needs at least one entry (`default`, `seed`, or `fields`)",
         ));
     }
     Ok(config)
@@ -215,6 +222,7 @@ fn parse_story_entries(
         let config = match meta {
             Meta::NameValue(nv) => StoryArgConfig {
                 default: Some(nv.value),
+                seed: None,
                 fields: None,
             },
             Meta::List(list) => parse_story_arg_list(&list)?,
@@ -333,19 +341,37 @@ fn story_arg(input: &FnArg, configs: &HashMap<String, StoryArgConfig>) -> syn::R
             )
         },
     );
-    let build = if let Some((first, second)) = config.and_then(|c| c.fields.as_ref()) {
-        quote_spanned! {span=>
+    let seed = config.and_then(|c| c.seed.as_ref());
+    let fields = config.and_then(|c| c.fields.as_ref());
+    let build = match (seed, fields) {
+        (Some(seed), Some((first, second))) => quote_spanned! {span=>
+            <#arg::Value as theoria::__private::SeedPairArg>::arg_with_seed_and_fields(
+                #name,
+                #label,
+                #default,
+                #seed,
+                (#first, #second),
+            )
+        },
+        (Some(seed), None) => quote_spanned! {span=>
+            <#arg::Value as theoria::__private::SeedArg>::arg_with_seed(
+                #name,
+                #label,
+                #default,
+                #seed,
+            )
+        },
+        (None, Some((first, second))) => quote_spanned! {span=>
             <#arg::Value as theoria::__private::PairArg>::arg_with_fields(
                 #name,
                 #label,
                 #default,
                 (#first, #second),
             )
-        }
-    } else {
-        quote_spanned! {span=>
+        },
+        (None, None) => quote_spanned! {span=>
             <#arg::Value as theoria::__private::Plain>::arg(#name, #label, #default)
-        }
+        },
     };
     Ok(ArgTokens {
         sig_let: quote_spanned! {span=>
@@ -857,6 +883,9 @@ fn story_arg_traits(
                 theoria::__private::read(signal)
             }
         }
+
+        #[automatically_derived]
+        impl theoria::__private::Signalable for #ident {}
 
         #[automatically_derived]
         impl theoria::__private::Plain for #ident {
@@ -2095,6 +2124,7 @@ mod tests {
                 quote!(tabs(fields = ("a", "b"), fields = ("c", "d"))),
             ),
             ("default", quote!(tabs(default = vec![], default = vec![]))),
+            ("seed", quote!(tabs(seed = ("a", 1.0), seed = ("b", 2.0)))),
         ] {
             let err = refused_story(attr, &params);
             assert!(
