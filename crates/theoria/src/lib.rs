@@ -50,6 +50,7 @@ use leptos::prelude::*;
 
 mod components;
 mod sweep;
+pub mod testing;
 
 #[cfg(feature = "stories")]
 pub use components::stories;
@@ -1899,6 +1900,45 @@ impl Story {
     #[must_use]
     pub fn view(&self) -> AnyView {
         (self.body)()
+    }
+
+    /// A handle to the story's controls for tests that edit plain-value `T`
+    /// args before calling [`Story::view`]. For `Signal<T>` args, prefer
+    /// [`Story::view_after`], which takes the view before running the edits.
+    #[must_use]
+    pub fn controls(&self) -> testing::Controls<'_> {
+        testing::Controls::new(self)
+    }
+
+    /// The story's body, drawn after `edits` edits its `Signal<T>` controls.
+    /// Takes [`Story::view`] before running `edits`, so a story that reads a
+    /// signal once at build time fails a wiring test instead of seeing the
+    /// edited value. For a story with plain-value `T` parameters (which
+    /// `view()` reads when the body runs), edit through [`Story::controls`]
+    /// before calling [`Story::view`].
+    ///
+    /// ```
+    /// use leptos::prelude::*;
+    /// use theoria::{Color, story};
+    ///
+    /// #[story(ink = "#243832")]
+    /// fn swatch(ink: Signal<Color>) -> impl IntoView {
+    ///     view! { <p style:color=move || ink.get().to_string()>"Ink"</p> }
+    /// }
+    ///
+    /// let dom = leptotes::dom(|| {
+    ///     swatch().view_after(|c| {
+    ///         c.arg("ink").set_color("rebeccapurple");
+    ///     })
+    /// });
+    /// assert_eq!(dom.find("p").attr("style"), Some("color:rebeccapurple;"));
+    /// ```
+    #[must_use]
+    pub fn view_after(&self, edits: impl FnOnce(&testing::Controls<'_>)) -> AnyView {
+        let view = self.view();
+        let controls = self.controls();
+        edits(&controls);
+        view
     }
 
     /// The editable args ("knobs"), in declaration order.

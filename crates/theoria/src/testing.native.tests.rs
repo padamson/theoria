@@ -1,0 +1,480 @@
+use leptos::prelude::*;
+
+use crate::{Bounded, Choice, Color, StoryArg, story};
+
+#[story(words = "Before")]
+fn tracked_words(words: Signal<String>) -> impl IntoView {
+    view! { <p>{move || words.get()}</p> }
+}
+
+#[story(words = "Before")]
+fn untracked_words(words: Signal<String>) -> impl IntoView {
+    let start = words.get();
+    view! { <p>{start}</p> }
+}
+
+#[story(
+    on = false,
+    count = 1.0,
+    radius = Bounded::new(0.25).min(0.0).max(1.0).step(0.25),
+    words = "Hello",
+    ink = "#243832",
+    size = Choice::new(["sm", "md", "lg"]),
+)]
+fn leaves(
+    on: Signal<bool>,
+    count: Signal<f64>,
+    radius: Signal<Bounded>,
+    words: Signal<String>,
+    ink: Signal<Color>,
+    size: Signal<Choice<&'static str>>,
+) -> impl IntoView {
+    view! {
+        <p
+            data-on=move || on.get().to_string()
+            data-count=move || count.get().to_string()
+            data-radius=move || radius.get().value().to_string()
+            data-words=move || words.get()
+            data-ink=move || ink.get().to_string()
+            data-size=move || size.get().value()
+        />
+    }
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Code::Plain)]
+enum Code {
+    Plain,
+    Text(#[story_arg(lines)] String),
+    Html(String),
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(seed = Theme { paper: "#ffffff" })]
+struct Theme {
+    #[story_arg(color)]
+    paper: &'static str,
+}
+
+#[story(
+    theme = Theme { paper: "#f6f1e7" },
+    dark = None,
+    code = Code::Text("cargo test".into()),
+    tabs = vec![("Shell", Code::Text("cargo test".into()))],
+)]
+fn structured(
+    theme: Signal<Theme>,
+    dark: Signal<Option<Theme>>,
+    code: Signal<Code>,
+    tabs: Signal<Vec<(&'static str, Code)>>,
+) -> impl IntoView {
+    view! {
+        <p
+            data-paper=move || theme.get().paper
+            data-dark=move || dark.get().map_or("none", |theme| theme.paper)
+            data-code=move || format!("{:?}", code.get())
+            data-tabs=move || format!("{:?}", tabs.get())
+        />
+    }
+}
+
+#[story(words = "Before")]
+fn plain_words(words: String) -> impl IntoView {
+    view! { <p>{words}</p> }
+}
+
+#[test]
+fn view_after_takes_the_view_before_running_edits() {
+    let tracked = leptotes::dom(|| {
+        tracked_words().view_after(|c| {
+            c.arg("words").set_text("After");
+        })
+    });
+    assert_eq!(tracked.find("p").text(), "After", "{tracked}");
+
+    let untracked = leptotes::dom(|| {
+        untracked_words().view_after(|c| {
+            c.arg("words").set_text("After");
+        })
+    });
+    assert_eq!(untracked.find("p").text(), "Before", "{untracked}");
+}
+
+#[test]
+fn controls_edits_a_plain_value_arg_before_view() {
+    let dom = leptotes::dom(|| {
+        let story = plain_words();
+        story.controls().arg("words").set_text("After");
+        story.view()
+    });
+    assert_eq!(dom.find("p").text(), "After", "{dom}");
+}
+
+#[test]
+fn set_bool_updates_a_checkbox_arg() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("on").set_bool(true);
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-on"), Some("true"), "{dom}");
+}
+
+#[test]
+fn set_num_updates_a_number_arg() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("count").set_num(4.5);
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-count"), Some("4.5"), "{dom}");
+}
+
+#[test]
+fn set_num_clamps_and_snaps_a_bounded_arg() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("radius").set_num(5.0);
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-radius"), Some("1"), "{dom}");
+}
+
+#[test]
+fn set_text_updates_a_text_arg() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").set_text("Updated");
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-words"), Some("Updated"), "{dom}");
+}
+
+#[test]
+fn set_color_updates_a_color_arg() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("ink").set_color("rebeccapurple");
+        })
+    });
+    assert_eq!(
+        dom.find("p").attr("data-ink"),
+        Some("rebeccapurple"),
+        "{dom}"
+    );
+}
+
+#[test]
+fn select_picks_a_choice_option_by_index() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("size").select(2);
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-size"), Some("lg"), "{dom}");
+}
+
+#[test]
+fn select_label_picks_a_choice_option_by_label() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("size").select_label("md");
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-size"), Some("md"), "{dom}");
+}
+
+#[test]
+fn field_edits_a_group_field() {
+    let dom = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("theme").field("paper").set_color("#111111");
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-paper"), Some("#111111"), "{dom}");
+}
+
+#[test]
+fn set_switch_turns_on_an_option_arg_and_chains_to_its_fields() {
+    let dom = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("dark")
+                .set_switch(true)
+                .field("paper")
+                .set_color("#000000");
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-dark"), Some("#000000"), "{dom}");
+}
+
+#[test]
+fn select_label_switches_an_enum_variant_and_chains_to_its_fields() {
+    let dom = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("code")
+                .select_label("Html")
+                .field("0")
+                .set_text("<b>hi</b>");
+        })
+    });
+    assert_eq!(
+        dom.find("p").attr("data-code"),
+        Some("Html(\"<b>hi</b>\")"),
+        "{dom}"
+    );
+}
+
+#[test]
+fn add_and_item_edit_a_list_of_pairs_and_nested_enum_variants() {
+    let dom = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("tabs").add().item(1).field("0").set_text("Rust");
+            c.arg("tabs")
+                .item(1)
+                .field("1")
+                .select(1)
+                .field("0")
+                .set_text("fn main() {}");
+        })
+    });
+    assert_eq!(
+        dom.find("p").attr("data-tabs"),
+        Some("[(\"Shell\", Text(\"cargo test\")), (\"Rust\", Text(\"fn main() {}\"))]"),
+        "{dom}"
+    );
+}
+
+#[test]
+fn remove_takes_out_a_list_item() {
+    let dom = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("tabs").remove(0);
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-tabs"), Some("[]"), "{dom}");
+}
+
+#[test]
+fn control_reset_puts_back_only_that_arg() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").set_text("Changed").reset();
+            c.arg("on").set_bool(true);
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-words"), Some("Hello"), "{dom}");
+    assert_eq!(dom.find("p").attr("data-on"), Some("true"), "{dom}");
+}
+
+#[test]
+fn controls_reset_puts_back_every_arg() {
+    let dom = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").set_text("Changed");
+            c.arg("on").set_bool(true);
+            c.reset();
+        })
+    });
+    assert_eq!(dom.find("p").attr("data-words"), Some("Hello"), "{dom}");
+    assert_eq!(dom.find("p").attr("data-on"), Some("false"), "{dom}");
+}
+
+#[test]
+#[should_panic(expected = "has no arg `missing`")]
+fn missing_arg_panics_naming_the_arg() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            let _ = c.arg("missing");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`theme` has no field `missing`")]
+fn missing_group_field_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            let _ = c.arg("theme").field("missing");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`code` has no field `missing`")]
+fn missing_variant_field_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            let _ = c.arg("code").field("missing");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` has no fields")]
+fn field_on_a_leaf_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            let _ = c.arg("words").field("0");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`tabs` has 1 item(s), not index 1")]
+fn item_out_of_range_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            let _ = c.arg("tabs").item(1);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` is not a list")]
+fn item_on_a_non_list_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            let _ = c.arg("words").item(0);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a checkbox")]
+fn set_bool_on_wrong_control_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").set_bool(true);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a number control")]
+fn set_num_on_wrong_control_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").set_num(1.0);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`tabs[0].1` did not get a text box")]
+fn set_text_on_nested_wrong_control_panics_naming_the_full_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("tabs").item(0).field("1").set_text("nope");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a color control")]
+fn set_color_on_wrong_control_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").set_color("#fff");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`size` has 3 option(s), not index 3")]
+fn select_out_of_range_on_choice_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("size").select(3);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`code` has 3 variant(s), not index 3")]
+fn select_out_of_range_on_variant_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("code").select(3);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a menu")]
+fn select_on_wrong_control_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").select(0);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`size` has no option labelled \"xl\"")]
+fn select_label_missing_on_choice_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("size").select_label("xl");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`code` has no variant named \"Missing\"")]
+fn select_label_missing_on_variant_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("code").select_label("Missing");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a menu")]
+fn select_label_on_wrong_control_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").select_label("x");
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`theme` has no switch")]
+fn set_switch_without_a_switch_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("theme").set_switch(true);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` is not a list")]
+fn add_on_non_list_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").add();
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`tabs` has 1 item(s), not index 1")]
+fn remove_out_of_range_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        structured().view_after(|c| {
+            c.arg("tabs").remove(1);
+        })
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` is not a list")]
+fn remove_on_non_list_panics_naming_the_path() {
+    let _ = leptotes::dom(|| {
+        leaves().view_after(|c| {
+            c.arg("words").remove(0);
+        })
+    });
+}

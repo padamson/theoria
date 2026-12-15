@@ -172,31 +172,36 @@
   reset writes only an arg that was edited, so it reruns a story that
   takes values only when one of them changes.
 - `story.view()` draws the story's body with its args' current values,
-  inside the reactive owner a leptotes `render` closure gives it. To test
-  what an arg feeds, build the story in the closure, set the arg through
-  its control, and return `story.view()`:
+  inside the reactive owner a leptotes `dom` closure gives it. To test
+  what a `Signal<T>` arg feeds, use `story.view_after(|c| ...)`, which
+  takes `story.view()` before running the edits closure so an untracked
+  build-time read fails the test:
 
   ```rust
-  let html = leptotes::render(|| {
-      let story = swatch();
-      let ArgControl::Color(ink) = story.arg("ink").unwrap().control() else {
-          panic!("`ink` did not get the color control");
-      };
-      ink.set(Color::from("rebeccapurple"));
-      story.view()
+  let dom = leptotes::dom(|| {
+      swatch().view_after(|c| {
+          c.arg("ink").set_color("rebeccapurple");
+      })
   });
   ```
 
-  To move a `Bounded` arg as an edit in its control does, clamped to its
-  bounds and snapped to its step, write
-  `radius.update(|r| *r = r.with_value(0.5))`.
-  `radius.set(Bounded::new(0.5))` drops the bounds and step instead.
-  `story.arg(name)` is `None` for a name the story has no arg for. The
-  body needs no split into a function of its own for the test to reach
-  it. The test compiles only where the story does: put the stories module
-  under `#[cfg(any(test, feature = "stories"))]` and list theoria in
-  `[dev-dependencies]` as well as the optional dependency, or run the
-  tests with `--features stories` in the hook and in CI.
+  For a story with plain-value `T` parameters (which `view()` reads when
+  the body runs), edit through `story.controls()` before calling
+  `story.view()`. `c` (`theoria::testing::Controls`) has `arg(name)` and
+  `reset()`, and each `theoria::testing::Control` chains navigation
+  (`field(name)` for a group or the selected enum variant, `item(index)`
+  for a list) with per-control setters: `set_bool`, `set_num` (clamps and
+  snaps a `Bounded` as the panel does), `set_text`, `set_color`,
+  `select(index)` and `select_label(label)` (for a `Choice` or enum),
+  `set_switch`, `add`, `remove(index)`, and `reset()`. Any wrong control
+  kind, missing name or label, or out-of-range index panics naming the
+  control's full path (`tabs[0].1.0`). `story.arg(name)` is still there
+  when a test wants `Option<Arg>` directly. The body needs no split into a
+  function of its own for the test to reach it. The test compiles only
+  where the story does: put the stories module under `#[cfg(any(test,
+  feature = "stories"))]` and list theoria in `[dev-dependencies]` as well
+  as the optional dependency, or run the tests with `--features stories` in
+  the hook and in CI.
 - `Stories::sweep_controls()` is the control sweep. It draws each story
   as the stage does, sets each control to another value in turn (text
   added to, a checkbox or a switch flipped, a number moved within its
@@ -241,9 +246,10 @@
     there needs a browser test.
   - A signal read in two places, once where it is tracked (an attribute
     closure) and once where it is not (a component's children), reruns
-    the stage on an edit, so the sweep passes it. A wiring test misses it
-    too, since it renders once with the new value in both places, while
-    in the browser only the tracked read updates. A control read in more
+    the stage on an edit, so the sweep passes it. A wiring test that edits
+    controls before calling `story.view()` misses it too, since it renders
+    once with the new value in both places (`view_after` catches it when
+    the test asserts on the untracked output). A control read in more
     than one place needs a browser test on the part that could stay
     stale.
   - A story that panics at the sweep's value (text that must parse, say)
