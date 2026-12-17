@@ -478,3 +478,223 @@ fn remove_on_non_list_panics_naming_the_path() {
         })
     });
 }
+
+#[test]
+fn arg_returns_the_control_s_underlying_arg() {
+    Owner::new().with(|| {
+        let story = structured();
+        let arg = story
+            .controls()
+            .arg("tabs")
+            .item(0)
+            .field("1")
+            .field("0")
+            .arg();
+        assert_eq!(arg.name(), "0");
+        assert_eq!(arg.rows(), Some(4));
+    });
+}
+
+#[test]
+fn label_reads_a_named_field_heading_and_none_when_unset() {
+    #[derive(Clone, Debug, StoryArg)]
+    enum Snippet {
+        Text(#[story_arg(name = "code", lines)] String),
+    }
+
+    #[story(snippet = Snippet::Text("hi".into()))]
+    fn snippet_story(snippet: Signal<Snippet>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", snippet.get())}</p> }
+    }
+
+    Owner::new().with(|| {
+        let story = snippet_story();
+        assert_eq!(story.controls().arg("snippet").label(), None);
+        assert_eq!(
+            story.controls().arg("snippet").field("0").label(),
+            Some("code")
+        );
+    });
+}
+
+#[test]
+fn rows_reads_the_line_count_of_a_multiline_text_control() {
+    Owner::new().with(|| {
+        let story = structured();
+        assert_eq!(story.controls().arg("code").field("0").rows(), Some(4));
+        assert_eq!(
+            story
+                .controls()
+                .arg("code")
+                .select_label("Html")
+                .field("0")
+                .rows(),
+            None
+        );
+    });
+}
+
+#[test]
+fn bool_reads_a_checkbox_control_before_and_after_editing() {
+    Owner::new().with(|| {
+        let story = leaves();
+        let on = story.controls().arg("on");
+        assert!(!on.bool());
+        on.set_bool(true);
+        assert!(on.bool());
+    });
+}
+
+#[test]
+fn num_reads_both_number_and_bounded_controls() {
+    Owner::new().with(|| {
+        let story = leaves();
+        assert_eq!(story.controls().arg("count").num(), 1.0);
+        assert_eq!(story.controls().arg("radius").num(), 0.25);
+        story.controls().arg("radius").set_num(0.5);
+        assert_eq!(story.controls().arg("radius").num(), 0.5);
+    });
+}
+
+#[test]
+fn bounded_reads_a_bounded_control_s_value_bounds_and_step() {
+    Owner::new().with(|| {
+        let story = leaves();
+        assert_eq!(
+            story.controls().arg("radius").bounded(),
+            Bounded::new(0.25).min(0.0).max(1.0).step(0.25)
+        );
+    });
+}
+
+#[test]
+fn text_reads_a_text_control_nested_in_a_list_pair_variant() {
+    Owner::new().with(|| {
+        let story = structured();
+        let text = story
+            .controls()
+            .arg("tabs")
+            .item(0)
+            .field("1")
+            .field("0")
+            .text();
+        assert_eq!(text, "cargo test");
+    });
+}
+
+#[test]
+fn color_reads_a_color_control_inside_a_group() {
+    Owner::new().with(|| {
+        let story = structured();
+        assert_eq!(
+            story.controls().arg("theme").field("paper").color(),
+            Color::from("#f6f1e7")
+        );
+    });
+}
+
+#[test]
+fn selected_and_selected_label_read_a_choice_control() {
+    Owner::new().with(|| {
+        let leaves = leaves();
+        let size = leaves.controls().arg("size");
+        assert_eq!(size.selected(), 0);
+        assert_eq!(size.selected_label(), "sm");
+        size.select_label("lg");
+        assert_eq!(size.selected(), 2);
+        assert_eq!(size.selected_label(), "lg");
+    });
+}
+
+#[test]
+fn selected_and_selected_label_read_an_enum_variant_control() {
+    Owner::new().with(|| {
+        let structured = structured();
+        let code = structured.controls().arg("tabs").add().item(1).field("1");
+        assert_eq!(code.selected(), 0);
+        assert_eq!(code.selected_label(), "Plain");
+        code.select_label("Text");
+        assert_eq!(code.selected(), 1);
+        assert_eq!(code.selected_label(), "Text");
+    });
+}
+
+#[test]
+fn switch_reads_an_option_control_s_switch_state() {
+    Owner::new().with(|| {
+        let story = structured();
+        let dark = story.controls().arg("dark");
+        assert!(!dark.switch());
+        dark.set_switch(true);
+        assert!(dark.switch());
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a checkbox")]
+fn bool_on_wrong_control_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = leaves().controls().arg("words").bool();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a number control")]
+fn num_on_wrong_control_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = leaves().controls().arg("words").num();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`count` did not get a bounded control")]
+fn bounded_on_plain_number_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = leaves().controls().arg("count").bounded();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`tabs[0].1` did not get a text box")]
+fn text_on_nested_wrong_control_panics_naming_the_full_path() {
+    Owner::new().with(|| {
+        let _ = structured()
+            .controls()
+            .arg("tabs")
+            .item(0)
+            .field("1")
+            .text();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a color control")]
+fn color_on_wrong_control_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = leaves().controls().arg("words").color();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a menu")]
+fn selected_on_wrong_control_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = leaves().controls().arg("words").selected();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` did not get a menu")]
+fn selected_label_on_wrong_control_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = leaves().controls().arg("words").selected_label();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`theme` has no switch")]
+fn switch_without_a_switch_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = structured().controls().arg("theme").switch();
+    });
+}

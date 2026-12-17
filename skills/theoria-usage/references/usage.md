@@ -209,7 +209,10 @@
   for a list) with per-control setters: `set_bool`, `set_num` (clamps and
   snaps a `Bounded` as the panel does), `set_text`, `set_color`,
   `select(index)` and `select_label(label)` (for a `Choice` or enum),
-  `set_switch`, `add`, `remove(index)`, and `reset()`. Any wrong control
+  `set_switch`, `add`, `remove(index)`, and `reset()`, and reads each
+  control's current state with `bool()`, `num()`, `bounded()`, `text()`,
+  `color()`, `selected()`, `selected_label()`, `switch()`, `label()`,
+  `rows()`, and `arg()`. Any wrong control
   kind, missing name or label, or out-of-range index panics naming the
   control's full path (`tabs[0].1.0`). `story.arg(name)` is still there
   when a test wants `Option<Arg>` directly. The body needs no split into a

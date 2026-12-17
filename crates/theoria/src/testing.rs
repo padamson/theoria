@@ -3,7 +3,7 @@
 
 use leptos::prelude::*;
 
-use crate::{Arg, ArgControl, Color, Story};
+use crate::{Arg, ArgControl, Bounded, Color, Story};
 
 /// A handle to a [`Story`]'s controls inside [`Story::view_after`].
 pub struct Controls<'a> {
@@ -43,6 +43,29 @@ impl<'a> Controls<'a> {
 
 /// One control of a [`Story`], carrying its full path (`tabs[0].1.0`) for
 /// panic messages.
+///
+/// Walk to a nested control with [`field`](Self::field) and
+/// [`item`](Self::item), then edit it (`set_*`, `select*`, `add`, `remove`,
+/// `reset`) or read its current state (`bool`, `num`, `bounded`, `text`,
+/// `color`, `selected`, `selected_label`, `switch`, `label`, `rows`, `arg`).
+///
+/// ```
+/// use leptos::prelude::*;
+/// use theoria::{Bounded, story};
+///
+/// #[story(radius = Bounded::new(0.25).min(0.0).max(2.0).step(0.125))]
+/// fn card(radius: Signal<Bounded>) -> impl IntoView {
+///     view! { <p>{move || radius.get().value()}</p> }
+/// }
+///
+/// Owner::new().with(|| {
+///     let story = card();
+///     let radius = story.controls().arg("radius");
+///     assert_eq!(radius.bounded(), Bounded::new(0.25).min(0.0).max(2.0).step(0.125));
+///     radius.set_num(0.5);
+///     assert_eq!(radius.num(), 0.5);
+/// });
+/// ```
 pub struct Control {
     arg: Arg,
     path: String,
@@ -271,6 +294,142 @@ impl Control {
     pub fn reset(&self) -> &Self {
         self.arg.reset();
         self
+    }
+
+    /// The underlying [`Arg`] this control wraps.
+    #[must_use]
+    pub fn arg(&self) -> Arg {
+        self.arg
+    }
+
+    /// The display name for this control, if set via
+    /// `#[story_arg(name = ...)]`, `fields = (...)`, or [`Arg::with_label`].
+    #[must_use]
+    pub fn label(&self) -> Option<&'static str> {
+        self.arg.label()
+    }
+
+    /// The starting row count of a multi-line text control, or `None` for a
+    /// single-line or non-text control.
+    #[must_use]
+    pub fn rows(&self) -> Option<u16> {
+        self.arg.rows()
+    }
+
+    /// The current value of a checkbox (`bool`) control.
+    ///
+    /// # Panics
+    ///
+    /// If this control is not a checkbox.
+    #[must_use]
+    pub fn bool(&self) -> bool {
+        let ArgControl::Bool(signal) = self.arg.control() else {
+            panic!("`{}` did not get a checkbox", self.path);
+        };
+        signal.get_untracked()
+    }
+
+    /// The current value of a number (`f64`) or [`Bounded`] control.
+    ///
+    /// # Panics
+    ///
+    /// If this control is not a number or bounded control.
+    #[must_use]
+    pub fn num(&self) -> f64 {
+        match self.arg.control() {
+            ArgControl::Num(signal) => signal.get_untracked(),
+            ArgControl::Bounded(signal) => signal.get_untracked().value(),
+            _ => panic!("`{}` did not get a number control", self.path),
+        }
+    }
+
+    /// The current value, bounds, and step of a [`Bounded`] control.
+    ///
+    /// # Panics
+    ///
+    /// If this control is not a bounded control.
+    #[must_use]
+    pub fn bounded(&self) -> Bounded {
+        let ArgControl::Bounded(signal) = self.arg.control() else {
+            panic!("`{}` did not get a bounded control", self.path);
+        };
+        signal.get_untracked()
+    }
+
+    /// The current value of a text (`String`, `&'static str`, or `lines`)
+    /// control.
+    ///
+    /// # Panics
+    ///
+    /// If this control is not a text box.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let ArgControl::Text(signal) = self.arg.control() else {
+            panic!("`{}` did not get a text box", self.path);
+        };
+        signal.get_untracked()
+    }
+
+    /// The current value of a [`Color`] control.
+    ///
+    /// # Panics
+    ///
+    /// If this control is not a color control.
+    #[must_use]
+    pub fn color(&self) -> Color {
+        let ArgControl::Color(signal) = self.arg.control() else {
+            panic!("`{}` did not get a color control", self.path);
+        };
+        signal.get_untracked()
+    }
+
+    /// The selected option or variant index of a [`Choice`](crate::Choice) or
+    /// enum control.
+    ///
+    /// # Panics
+    ///
+    /// If this control is not a menu.
+    #[must_use]
+    pub fn selected(&self) -> usize {
+        match self.arg.control() {
+            ArgControl::Choice(choice) => untrack(|| choice.selected()),
+            ArgControl::Variant(variant) => untrack(|| variant.selected()),
+            _ => panic!("`{}` did not get a menu", self.path),
+        }
+    }
+
+    /// The selected option or variant label of a [`Choice`](crate::Choice) or
+    /// enum control.
+    ///
+    /// # Panics
+    ///
+    /// If this control is not a menu.
+    #[must_use]
+    pub fn selected_label(&self) -> String {
+        match self.arg.control() {
+            ArgControl::Choice(choice) => {
+                let index = untrack(|| choice.selected());
+                choice.labels()[index].clone()
+            }
+            ArgControl::Variant(variant) => {
+                let index = untrack(|| variant.selected());
+                variant.labels()[index].to_string()
+            }
+            _ => panic!("`{}` did not get a menu", self.path),
+        }
+    }
+
+    /// Whether an `Option` arg's switch is currently on.
+    ///
+    /// # Panics
+    ///
+    /// If this control has no switch.
+    #[must_use]
+    pub fn switch(&self) -> bool {
+        let Some(switch) = self.arg.switch() else {
+            panic!("`{}` has no switch", self.path);
+        };
+        switch.get_untracked()
     }
 }
 
