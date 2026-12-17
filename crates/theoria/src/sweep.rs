@@ -216,13 +216,13 @@ impl Stage {
         for &(variant, index) in &target.variants {
             let previous = untrack(|| variant.selected());
             if previous != index {
-                variant.select(index);
+                variant.select_raw(index);
                 switched_variants.push((variant, previous));
             }
         }
         let redrawn = self.redraws(target) == Some(true);
         for (variant, previous) in switched_variants.into_iter().rev() {
-            variant.select(previous);
+            variant.select_raw(previous);
         }
         for on in &off {
             on.set(false);

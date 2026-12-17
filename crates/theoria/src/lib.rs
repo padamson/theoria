@@ -100,8 +100,7 @@ pub enum ArgControl {
 #[derive(Clone, Copy)]
 pub struct VariantControl {
     variants: StoredValue<Vec<(&'static str, Vec<Arg>)>>,
-    selected: Signal<usize>,
-    select: Callback<usize>,
+    selected: RwSignal<usize>,
 }
 
 impl VariantControl {
@@ -118,10 +117,38 @@ impl VariantControl {
         self.selected.get()
     }
 
-    /// Select the variant at `index`. An index past the last variant is
-    /// ignored.
+    /// Select the variant at `index`, carrying field values across when the
+    /// old and new variants have matching field shapes (except `Vec` list
+    /// fields). An index past the last variant is ignored.
     pub fn select(&self, index: usize) {
-        self.select.run(index);
+        let previous = self.selected.get_untracked();
+        let changed = self.variants.with_value(|variants| {
+            let Some((_, dst)) = variants.get(index) else {
+                return false;
+            };
+            if index == previous {
+                return false;
+            }
+            let src = &variants[previous].1;
+            if can_carry_args(src, dst) {
+                carry_args(src, dst);
+            }
+            true
+        });
+        if changed {
+            self.selected.set(index);
+        }
+    }
+
+    /// Select `index` without carrying field values from the previous variant.
+    pub(crate) fn select_raw(&self, index: usize) {
+        self.selected.maybe_update(|current| {
+            let changed = index != *current;
+            if changed {
+                *current = index;
+            }
+            changed
+        });
     }
 
     /// The selected variant's args, in order (empty for a unit variant),
@@ -144,6 +171,66 @@ impl VariantControl {
     /// Every variant's name and args, in order.
     pub(crate) fn variants(&self) -> Vec<(&'static str, Vec<Arg>)> {
         self.variants.get_value()
+    }
+}
+
+fn can_carry_args(src: &[Arg], dst: &[Arg]) -> bool {
+    src.len() == dst.len() && src.iter().zip(dst).all(|(a, b)| can_carry(a, b))
+}
+
+fn can_carry(src: &Arg, dst: &Arg) -> bool {
+    if src.name() != dst.name() || src.switch().is_some() != dst.switch().is_some() {
+        return false;
+    }
+    match (src.control(), dst.control()) {
+        (ArgControl::Bool(_), ArgControl::Bool(_))
+        | (ArgControl::Num(_), ArgControl::Num(_))
+        | (ArgControl::Text(_), ArgControl::Text(_))
+        | (ArgControl::Bounded(_), ArgControl::Bounded(_))
+        | (ArgControl::Color(_), ArgControl::Color(_)) => true,
+        (ArgControl::Group(a), ArgControl::Group(b)) => can_carry_args(&a.args(), &b.args()),
+        (ArgControl::Variant(a), ArgControl::Variant(b)) => a.variants.with_value(|av| {
+            b.variants.with_value(|bv| {
+                av.len() == bv.len()
+                    && av
+                        .iter()
+                        .zip(bv.iter())
+                        .all(|((al, aa), (bl, ba))| al == bl && can_carry_args(aa, ba))
+            })
+        }),
+        _ => false,
+    }
+}
+
+fn carry_args(src: &[Arg], dst: &[Arg]) {
+    for (a, b) in src.iter().zip(dst) {
+        carry_arg(a, b);
+    }
+}
+
+fn carry_arg(src: &Arg, dst: &Arg) {
+    if let (Some(a), Some(b)) = (src.switch(), dst.switch()) {
+        b.set(a.get_untracked());
+    }
+    match (src.control(), dst.control()) {
+        (ArgControl::Bool(a), ArgControl::Bool(b)) => b.set(a.get_untracked()),
+        (ArgControl::Num(a), ArgControl::Num(b)) => b.set(a.get_untracked()),
+        (ArgControl::Text(a), ArgControl::Text(b)) => b.set(a.get_untracked()),
+        (ArgControl::Bounded(a), ArgControl::Bounded(b)) => {
+            let value = a.get_untracked().value;
+            b.maybe_update(|bounded| bounded.set(value));
+        }
+        (ArgControl::Color(a), ArgControl::Color(b)) => b.set(a.get_untracked()),
+        (ArgControl::Group(a), ArgControl::Group(b)) => carry_args(&a.args(), &b.args()),
+        (ArgControl::Variant(a), ArgControl::Variant(b)) => {
+            let index = a.selected.get_untracked();
+            b.select_raw(index);
+            a.variants.with_value(|av| {
+                b.variants
+                    .with_value(|bv| carry_args(&av[index].1, &bv[index].1));
+            });
+        }
+        _ => {}
     }
 }
 
@@ -740,8 +827,8 @@ impl Arg {
         self
     }
 
-    /// Give the arg a display name shown beside its index (`label · 0`) in
-    /// the panel while keeping [`Arg::name`] unchanged.
+    /// Give the arg a display name shown in place of [`Arg::name`] in the
+    /// panel while keeping [`Arg::name`] unchanged.
     ///
     /// ```
     /// use leptos::prelude::*;
@@ -773,7 +860,7 @@ impl Arg {
         self
     }
 
-    /// The display name shown beside the arg's index in the panel, if any.
+    /// The display name shown in place of [`Arg::name`] in the panel, if any.
     #[must_use]
     pub fn label(&self) -> Option<&'static str> {
         self.label
@@ -1100,30 +1187,14 @@ pub mod __private {
         variants: Vec<(&'static str, Vec<Arg>)>,
         value: impl Fn(usize) -> T + Send + Sync + 'static,
     ) -> (Signal<T>, Arg) {
-        let len = variants.len();
         let selected = RwSignal::new(start);
         let stored = StoredValue::new(variants);
         let control = super::VariantControl {
             variants: stored,
-            selected: selected.into(),
-            select: Callback::new(move |index: usize| {
-                selected.maybe_update(|current| {
-                    let changed = index < len && index != *current;
-                    if changed {
-                        *current = index;
-                    }
-                    changed
-                });
-            }),
+            selected,
         };
         let reset = Callback::new(move |()| {
-            selected.maybe_update(|current| {
-                let edited = *current != start;
-                if edited {
-                    *current = start;
-                }
-                edited
-            });
+            control.select_raw(start);
             stored.with_value(|variants| {
                 for (_, args) in variants {
                     args.iter().for_each(Arg::reset);
@@ -1460,9 +1531,11 @@ pub mod __private {
 /// An enum that derives `StoryArg` (and `Clone` and `Debug`) is a menu of
 /// its variants followed by the chosen variant's fields, with unit, tuple,
 /// and struct variants supported. Fields of any variant other than the
-/// start one begin at `Default::default()`, and each variant keeps its
-/// fields while another is chosen. The Copy text qualifies each variant
-/// with the enum's name (`Code::Html(..)`).
+/// start one begin at `Default::default()`. Switching between variants
+/// whose fields match in name, switch presence, and control kind carries
+/// the old variant's values across (except `Vec` list fields), while
+/// switching across different shapes leaves each variant's fields in place.
+/// The Copy text qualifies each variant with the enum's name (`Code::Html(..)`).
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -1498,7 +1571,7 @@ pub mod __private {
 /// A pair `(A, B)` of field types (such as `(&'static str, Code)`) is a group
 /// of two controls named `"0"` and `"1"`, as a parameter or a field, and its
 /// Copy text formats as a tuple. Pass `fields = ("label", "code")` on the arg
-/// in `#[story(...)]` to show display names beside those indices (`label · 0`)
+/// in `#[story(...)]` to show display names in place of those indices (`label`, `code`)
 /// while keeping `"0"` and `"1"` as the fields' names; tuple enum variant
 /// fields take `#[story_arg(name = "code")]` for the same display name. An
 /// `Option` or `Vec` arg can also take `seed = <value>` in `#[story(...)]` to
@@ -4788,22 +4861,322 @@ mod enum_tests {
     }
 
     #[test]
-    fn switching_variants_keeps_each_variants_edited_fields() {
+    fn switching_between_matching_variants_carries_field_values_across() {
+        let dom = leptotes::dom(|| {
+            let story = snippet();
+            let code = variant_of(&story, "code");
+            text_of(code.arg("0").unwrap()).set("<b>hi</b>".into());
+
+            code.select(2);
+
+            assert_eq!(text_of(code.arg("0").unwrap()).get_untracked(), "<b>hi</b>");
+            story.view()
+        });
+        assert_eq!(dom.find("p").text(), "html:<b>hi</b>", "{dom}");
+    }
+
+    #[test]
+    fn switching_between_variants_with_different_shapes_keeps_each_variants_edited_fields() {
         let dom = leptotes::dom(|| {
             let story = snippet();
             let code = variant_of(&story, "code");
             text_of(code.arg("0").unwrap()).set("edited text".into());
-            code.select(2);
-            text_of(code.arg("0").unwrap()).set("<b>hi</b>".into());
+            code.select(3);
+            text_of(code.arg("label").unwrap()).set("Shell".into());
             code.select(1);
             assert_eq!(
                 text_of(code.arg("0").unwrap()).get_untracked(),
                 "edited text"
             );
-            code.select(2);
+            code.select(3);
             story.view()
         });
-        assert_eq!(dom.find("p").text(), "html:<b>hi</b>", "{dom}");
+        assert_eq!(dom.find("p").text(), "custom:Shell:0", "{dom}");
+    }
+
+    #[derive(Clone, Debug, PartialEq, StoryArg)]
+    #[story_arg(seed = CarryLeaf { flag: false, count: 0.0, size: "0.5rem" })]
+    struct CarryLeaf {
+        flag: bool,
+        count: f64,
+        #[story_arg(length(min = 0, max = 1, step = 0.25, unit = "rem"))]
+        size: &'static str,
+    }
+
+    impl Default for CarryLeaf {
+        fn default() -> Self {
+            Self {
+                flag: false,
+                count: 0.0,
+                size: "0.5rem",
+            }
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq, StoryArg)]
+    enum InnerPick {
+        A(String),
+        B(String),
+    }
+
+    impl Default for InnerPick {
+        fn default() -> Self {
+            Self::A(String::new())
+        }
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum CarryControls {
+        Left {
+            flag: bool,
+            num: f64,
+            #[story_arg(color)]
+            ink: &'static str,
+            leaf: CarryLeaf,
+            opt: Option<CarryLeaf>,
+            inner: InnerPick,
+        },
+        Right {
+            flag: bool,
+            num: f64,
+            #[story_arg(color)]
+            ink: &'static str,
+            leaf: CarryLeaf,
+            opt: Option<CarryLeaf>,
+            inner: InnerPick,
+        },
+        NoSwitch {
+            flag: bool,
+            num: f64,
+            #[story_arg(color)]
+            ink: &'static str,
+            leaf: CarryLeaf,
+            opt: CarryLeaf,
+            inner: InnerPick,
+        },
+    }
+
+    #[story(
+        item = CarryControls::Left {
+            flag: false,
+            num: 1.0,
+            ink: "#111",
+            leaf: CarryLeaf { flag: false, count: 1.0, size: "0.5rem" },
+            opt: None,
+            inner: InnerPick::A("start".into()),
+        }
+    )]
+    fn carry_controls_story(item: Signal<CarryControls>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", item.get())}</p> }
+    }
+
+    #[test]
+    fn switching_matching_variants_carries_every_supported_control_kind() {
+        Owner::new().with(|| {
+            let story = carry_controls_story();
+            let controls = story.controls();
+            let item = controls.arg("item");
+            item.field("flag").set_bool(true);
+            item.field("num").set_num(42.0);
+            item.field("ink").set_color("#abc");
+            item.field("leaf").field("flag").set_bool(true);
+            item.field("leaf").field("count").set_num(7.0);
+            item.field("leaf").field("size").set_num(0.75);
+            item.field("opt").set_switch(true);
+            item.field("opt").field("count").set_num(9.0);
+            item.field("inner").select(1);
+            item.field("inner").field("0").set_text("carried");
+
+            item.select(1);
+
+            assert!(item.field("flag").bool());
+            assert_eq!(item.field("num").num(), 42.0);
+            assert_eq!(item.field("ink").color().as_str(), "#abc");
+            assert!(item.field("leaf").field("flag").bool());
+            assert_eq!(item.field("leaf").field("count").num(), 7.0);
+            assert_eq!(item.field("leaf").field("size").bounded().value, 0.75);
+            assert!(item.field("opt").switch());
+            assert_eq!(item.field("opt").field("count").num(), 9.0);
+            assert_eq!(item.field("inner").selected(), 1);
+            assert_eq!(item.field("inner").field("0").text(), "carried");
+        });
+    }
+
+    #[test]
+    fn switching_to_a_variant_with_a_mismatched_switch_does_not_carry_any_field() {
+        Owner::new().with(|| {
+            let story = carry_controls_story();
+            let controls = story.controls();
+            let item = controls.arg("item");
+            item.field("flag").set_bool(true);
+            item.field("num").set_num(42.0);
+
+            item.select(2);
+
+            assert!(!item.field("flag").bool());
+            assert_eq!(item.field("num").num(), 0.0);
+        });
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum KindMismatch {
+        Color(#[story_arg(color)] &'static str),
+        Plain(&'static str),
+    }
+
+    #[story(item = KindMismatch::Color("#fff"))]
+    fn kind_mismatch_story(item: Signal<KindMismatch>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", item.get())}</p> }
+    }
+
+    #[test]
+    fn switching_variants_does_not_carry_between_different_control_kinds() {
+        Owner::new().with(|| {
+            let story = kind_mismatch_story();
+            let controls = story.controls();
+            let item = controls.arg("item");
+            item.field("0").set_color("#123");
+
+            item.select(1);
+
+            assert_eq!(item.field("0").text(), "");
+        });
+    }
+
+    #[derive(Clone, Debug, PartialEq, StoryArg)]
+    enum OtherLabels {
+        X(String),
+        Y(String),
+    }
+
+    impl Default for OtherLabels {
+        fn default() -> Self {
+            Self::X(String::new())
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq, StoryArg)]
+    enum OtherFields {
+        A(bool),
+        B(bool),
+    }
+
+    impl Default for OtherFields {
+        fn default() -> Self {
+            Self::A(false)
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq, StoryArg)]
+    enum FewerVariants {
+        A(String),
+    }
+
+    impl Default for FewerVariants {
+        fn default() -> Self {
+            Self::A(String::new())
+        }
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum NestedVariantMismatch {
+        One(InnerPick),
+        DiffLabels(OtherLabels),
+        DiffFields(OtherFields),
+        DiffCount(FewerVariants),
+    }
+
+    #[story(item = NestedVariantMismatch::One(InnerPick::B("hi".into())))]
+    fn nested_variant_mismatch_story(item: Signal<NestedVariantMismatch>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", item.get())}</p> }
+    }
+
+    #[test]
+    fn switching_variants_does_not_carry_nested_enums_with_different_labels_or_fields() {
+        Owner::new().with(|| {
+            let story = nested_variant_mismatch_story();
+            let controls = story.controls();
+            let item = controls.arg("item");
+
+            // Different labels with the same field shape must not carry.
+            item.select(1);
+            assert_eq!(item.field("0").selected(), 0);
+            assert_eq!(item.field("0").field("0").text(), "");
+
+            // Same labels with different field shapes must not carry.
+            item.select(0);
+            item.select(2);
+            assert_eq!(item.field("0").selected(), 0);
+
+            // Matching prefix of variants with different variant count must not carry.
+            item.select(0);
+            item.field("0").select(0);
+            item.field("0").field("0").set_text("hello");
+            item.select(3);
+            assert_eq!(item.field("0").field("0").text(), "");
+        });
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum PrefixArity {
+        One(String),
+        Two(String, bool),
+    }
+
+    #[story(item = PrefixArity::One("hello".into()))]
+    fn prefix_arity_story(item: Signal<PrefixArity>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", item.get())}</p> }
+    }
+
+    #[test]
+    fn switching_variants_with_different_arities_does_not_carry_a_matching_prefix() {
+        Owner::new().with(|| {
+            let story = prefix_arity_story();
+            let controls = story.controls();
+            let item = controls.arg("item");
+            item.field("0").set_text("edited");
+
+            item.select(1);
+
+            assert_eq!(item.field("0").text(), "");
+        });
+    }
+
+    #[derive(Clone, Debug, Default, StoryArg)]
+    struct GroupA {
+        label: String,
+        count: f64,
+    }
+
+    #[derive(Clone, Debug, Default, StoryArg)]
+    struct GroupB {
+        label: String,
+        active: bool,
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum MismatchedGroup {
+        First { inner: GroupA },
+        Second { inner: GroupB },
+    }
+
+    #[story(item = MismatchedGroup::First { inner: GroupA { label: "hi".into(), count: 2.0 } })]
+    fn mismatched_group_story(item: Signal<MismatchedGroup>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", item.get())}</p> }
+    }
+
+    #[test]
+    fn switching_variants_does_not_carry_groups_with_different_inner_fields() {
+        Owner::new().with(|| {
+            let story = mismatched_group_story();
+            let controls = story.controls();
+            let item = controls.arg("item");
+            item.field("inner").field("label").set_text("edited");
+
+            item.select(1);
+
+            assert_eq!(item.field("inner").field("label").text(), "");
+        });
     }
 
     #[test]
@@ -4842,6 +5215,8 @@ mod enum_tests {
             text_of(code.arg("0").unwrap()).set("changed".into());
             code.select(2);
             text_of(code.arg("0").unwrap()).set("<b>x</b>".into());
+            code.select(3);
+            text_of(code.arg("label").unwrap()).set("Shell".into());
 
             arg.reset();
 
@@ -4850,8 +5225,12 @@ mod enum_tests {
                 text_of(code.arg("0").unwrap()).get_untracked(),
                 "cargo test"
             );
+            // Switching via Plain (unit) avoids carrying Text's start value into Html.
+            code.select(0);
             code.select(2);
             assert_eq!(text_of(code.arg("0").unwrap()).get_untracked(), "");
+            code.select(3);
+            assert_eq!(text_of(code.arg("label").unwrap()).get_untracked(), "");
         });
     }
 

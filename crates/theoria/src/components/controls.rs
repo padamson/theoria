@@ -249,11 +249,12 @@ pub fn Controls(args: Vec<Arg>) -> impl IntoView {
 }
 
 fn row(arg: Arg) -> AnyView {
-    item_row(arg, None)
+    item_row(arg, None, true)
 }
 
-/// The arg's row, with a Remove button in its head for an item of a list.
-fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
+/// The arg's row, with a Remove button in its head for an item of a list,
+/// and without a heading row when `headed` is false and there is no switch.
+fn item_row(arg: Arg, remove: Option<Callback<()>>, headed: bool) -> AnyView {
     let (name, ty, control, switch) = (arg.name(), arg.ty(), arg.control(), arg.switch());
     let rows = arg.rows();
     let group = matches!(
@@ -283,33 +284,37 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>) -> AnyView {
             </button>
         }
     });
-    let heading = match arg.label() {
-        Some(label) => std::borrow::Cow::Owned(format!("{label} · {name}")),
-        None => std::borrow::Cow::Borrowed(name),
-    };
+    let heading = arg.label().unwrap_or(name);
     let (head, body) = match switch {
         Some(on) => (
-            view! {
-                <label class="control-name control-switch">
-                    {widget(name, ArgControl::Bool(on), None)}
-                    {heading}
-                </label>
-            }
-            .into_any(),
+            Some(
+                view! {
+                    <label class="control-name control-switch">
+                        {widget(name, ArgControl::Bool(on), None)}
+                        {heading}
+                    </label>
+                }
+                .into_any(),
+            ),
             (move || on.get().then(body)).into_any(),
         ),
         None => (
-            view! { <span class="control-name">{heading}</span> }.into_any(),
+            headed.then(|| view! { <span class="control-name">{heading}</span> }.into_any()),
             body(),
         ),
     };
-    view! {
-        <div class="control-row" role=group.then_some("group") aria-label=group.then_some(name)>
+    let head = head.map(|head| {
+        view! {
             <div class="control-head">
                 {head}
                 <code class="control-type">{ty}</code>
                 {remove}
             </div>
+        }
+    });
+    view! {
+        <div class="control-row" role=group.then_some("group") aria-label=group.then_some(name)>
+            {head}
             {arg.description().map(|text| view! {
                 <div class="control-description"><Markdown text=text /></div>
             })}
@@ -342,7 +347,11 @@ fn variant_body(name: &'static str, variant: VariantControl) -> impl IntoView {
     let fields = move || {
         let args = variant.args();
         (!args.is_empty()).then(|| {
-            let rows = args.into_iter().map(row).collect::<Vec<_>>();
+            let headed = args.len() > 1;
+            let rows = args
+                .into_iter()
+                .map(|arg| item_row(arg, None, headed))
+                .collect::<Vec<_>>();
             view! { <div class="control-fields">{rows}</div> }
         })
     };
@@ -373,7 +382,11 @@ fn list_body(name: &'static str, list: ListControl) -> impl IntoView {
             .enumerate()
             .map(|(index, item)| {
                 item.track_reset();
-                item_row(item, Some(Callback::new(move |()| list.remove(index))))
+                item_row(
+                    item,
+                    Some(Callback::new(move |()| list.remove(index))),
+                    true,
+                )
             })
             .collect::<Vec<_>>()
     };

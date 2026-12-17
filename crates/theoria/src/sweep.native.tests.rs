@@ -750,6 +750,22 @@ fn an_enum_arg_passes_when_every_variant_and_field_is_tracked() {
 }
 
 #[test]
+fn sweeping_an_enum_with_matching_variants_leaves_its_start_variant_and_field_intact() {
+    Owner::new().with(|| {
+        let story = mode_tracked();
+        let ArgControl::Variant(mode) = story.arg("mode").unwrap().control() else {
+            panic!("`mode` is not a variant");
+        };
+        assert_eq!(Stories::from(vec![story]).sweep_controls(), []);
+        assert_eq!(mode.selected(), 1);
+        let ArgControl::Text(text) = mode.arg("0").unwrap().control() else {
+            panic!("`0` is not text");
+        };
+        assert_eq!(text.get_untracked(), "hi");
+    });
+}
+
+#[test]
 fn an_enum_arg_lists_its_menu_and_variant_fields_when_untracked() {
     assert_eq!(
         Stories::from(vec![mode_untracked()]).sweep_controls(),

@@ -132,16 +132,20 @@
 - `#[derive(Clone, Debug, StoryArg)]` on an enum (no generic parameters or
   where clause, at least one variant) draws a menu of its variants followed
   by the chosen variant's fields as controls: unit variants show no fields
-  under the menu, tuple variants name their fields `"0"`, `"1"`, and so on,
-  and struct variants use their field names. Each variant keeps its fields'
-  values while another is chosen, and a reset puts back the start variant
-  and every variant's fields. Fields of any variant other than the start
+  under the menu, a one-field variant without a switch draws its control
+  directly under the menu with no heading row, tuple variants name their
+  fields `"0"`, `"1"`, and so on, and struct variants use their field names.
+  Switching between two variants whose fields match in name, switch presence,
+  and control kind carries the old variant's values into the new one (except
+  `Vec` list fields); switching across different shapes leaves each variant's
+  edited values in place, and a reset puts back the start variant and every
+  variant's starting values. Fields of any variant other than the start
   one begin at `Default::default()`, so a field type without `Default` does
   not compile. Variant fields take the same `#[story_arg(color |
   length(..) | lines | skip)]` options and doc comments as struct fields;
   a tuple variant's field also takes `#[story_arg(name = "code")]` (alone
-  or beside a control option, not `skip`) to show a display name beside its
-  index (`code · 0`) in the panel while keeping `"0"` as `Arg::name()`.
+  or beside a control option, not `skip`) to show a display name in place of
+  its index (`code`) in the panel while keeping `"0"` as `Arg::name()`.
   The enum takes `#[story_arg(seed = ...)]` for an `Option` or a `Vec` of
   it, and `#[story_arg(color)]` for its `&'static str` fields. Copy text
   qualifies each variant with the enum's name (`Code::Html(..)`). Its
@@ -154,7 +158,7 @@
   Code::Html(..))`). In `#[story(...)]`, an arg holding a pair, an
   `Option<(A, B)>`, or a `Vec<(A, B)>` (or a `Signal` of one) can be
   written `arg(default = ..., fields = ("label", "code"))` to show display
-  names beside `"0"` and `"1"` (`label · 0`, `code · 1`, including on items
+  names in place of `"0"` and `"1"` (`label`, `code`, including on items
   Add appends) while keeping `"0"` and `"1"` as each field's `name()`. Any
   `Option<T>` or `Vec<T>` arg (for a derived struct, enum, or pair,
   combinable with `fields = (...)` on `Option<(A, B)>` and `Vec<(A, B)>`)

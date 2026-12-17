@@ -752,6 +752,92 @@ fn a_unit_variant_renders_no_fields_under_its_menu() {
     );
 }
 
+#[test]
+fn a_one_field_tuple_variant_renders_its_control_without_a_heading_row() {
+    let dom = panel_of(coded_text());
+    let group = dom.find("[role=group][aria-label=code]");
+    assert_eq!(group.count(".control-fields .control-head"), 0, "{dom}");
+    assert_eq!(
+        group
+            .find(".control-fields textarea[aria-label='0']")
+            .attr("rows"),
+        Some("4"),
+        "{dom}"
+    );
+}
+
+#[derive(Clone, Debug, StoryArg)]
+enum SingleNamed {
+    One { body: String },
+}
+
+#[story(item = SingleNamed::One { body: "hi".into() })]
+fn single_named_variant(item: Signal<SingleNamed>) -> impl IntoView {
+    view! { <p>{move || format!("{:?}", item.get())}</p> }
+}
+
+#[test]
+fn a_one_field_struct_variant_renders_its_control_without_a_heading_row() {
+    let dom = panel_of(single_named_variant());
+    let group = dom.find("[role=group][aria-label=item]");
+    assert_eq!(group.count(".control-fields .control-head"), 0, "{dom}");
+    assert_eq!(
+        group
+            .find(".control-fields input[aria-label=body]")
+            .attr("value"),
+        Some("hi"),
+        "{dom}"
+    );
+}
+
+#[derive(Clone, Debug, StoryArg)]
+enum MultiField {
+    Pair(
+        #[story_arg(name = "first")] &'static str,
+        #[story_arg(name = "second")] bool,
+    ),
+}
+
+#[story(item = MultiField::Pair("a", true))]
+fn multi_field_variant(item: Signal<MultiField>) -> impl IntoView {
+    view! { <p>{move || format!("{:?}", item.get())}</p> }
+}
+
+#[test]
+fn a_multi_field_variant_keeps_a_heading_for_each_field() {
+    let dom = panel_of(multi_field_variant());
+    let group = dom.find("[role=group][aria-label=item]");
+    assert_eq!(
+        group.texts(".control-fields > .control-row > .control-head > .control-name"),
+        ["first", "second"],
+        "{dom}"
+    );
+}
+
+#[derive(Clone, Debug, StoryArg)]
+enum SwitchedSingle {
+    Maybe(Option<Shade>),
+}
+
+#[story(item = SwitchedSingle::Maybe(None))]
+fn switched_single_variant(item: Signal<SwitchedSingle>) -> impl IntoView {
+    view! { <p>{move || format!("{:?}", item.get())}</p> }
+}
+
+#[test]
+fn a_one_field_variant_with_a_switch_keeps_its_heading_row() {
+    let dom = panel_of(switched_single_variant());
+    let group = dom.find("[role=group][aria-label=item]");
+    assert_eq!(group.count(".control-fields .control-head"), 1, "{dom}");
+    assert_eq!(
+        group
+            .find(".control-fields .control-switch input[type=checkbox]")
+            .attr("aria-label"),
+        Some("0"),
+        "{dom}"
+    );
+}
+
 #[derive(Clone, Debug, StoryArg)]
 #[story_arg(seed = LabelledCode::Text(String::new()))]
 enum LabelledCode {
@@ -769,12 +855,12 @@ fn labelled_tab(tab: Signal<(&'static str, LabelledCode)>) -> impl IntoView {
 }
 
 #[test]
-fn tuple_fields_with_labels_render_label_beside_index_while_keeping_index_aria_label() {
+fn tuple_fields_with_labels_render_only_the_label_while_keeping_index_aria_label() {
     let dom = panel_of(labelled_tab());
     let group = dom.find("[role=group][aria-label=tab]");
     assert_eq!(
         group.texts(".control-fields > .control-row > .control-head > .control-name"),
-        ["label · 0", "code · 1", "code · 0"],
+        ["label", "code"],
         "{dom}"
     );
     assert_eq!(
@@ -805,10 +891,10 @@ fn pair_with_switched_field(pair: Signal<(Option<Shade>, bool)>) -> impl IntoVie
 }
 
 #[test]
-fn a_switched_tuple_field_renders_its_label_beside_its_index() {
+fn a_switched_tuple_field_renders_only_its_label() {
     let dom = panel_of(pair_with_switched_field());
     let group = dom.find("[role=group][aria-label=pair]");
-    assert_eq!(group.find(".control-switch").text(), "shade · 0", "{dom}");
+    assert_eq!(group.find(".control-switch").text(), "shade", "{dom}");
     assert_eq!(
         group
             .find(".control-switch input[type=checkbox]")

@@ -618,6 +618,7 @@ enum Code {
     Plain,
     Text(#[story_arg(lines)] String),
     Custom { label: String, bold: bool },
+    Html(#[story_arg(lines)] String),
 }
 
 #[story(code = Code::Text("cargo test".into()))]
@@ -628,6 +629,7 @@ fn code_story(code: Signal<Code>) -> impl IntoView {
                 Code::Plain => "plain".to_string(),
                 Code::Text(text) => format!("text:{text}"),
                 Code::Custom { label, bold } => format!("custom:{label}:{bold}"),
+                Code::Html(html) => format!("html:{html}"),
             }}
         </p>
     }
@@ -691,4 +693,21 @@ async fn resetting_an_enum_arg_restores_its_menu_and_field_in_the_panel() {
         "{page}"
     );
     assert_eq!(page.find(".stage").text(), "text:cargo test", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn choosing_a_matching_variant_carries_text_into_its_box_and_the_stage() {
+    let page = story_panel(code_story()).await;
+    page.find(r#"textarea[aria-label="0"]"#)
+        .type_text("<b>hi</b>")
+        .await;
+
+    page.find(r#"select[aria-label="code"]"#).choose("3").await;
+
+    assert_eq!(
+        page.find(r#"textarea[aria-label="0"]"#).value(),
+        "<b>hi</b>",
+        "{page}"
+    );
+    assert_eq!(page.find(".stage").text(), "html:<b>hi</b>", "{page}");
 }
