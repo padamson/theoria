@@ -653,7 +653,7 @@ async fn choosing_another_variant_swaps_its_fields_and_reaches_the_story() {
 #[wasm_bindgen_test]
 async fn switching_back_to_a_variant_keeps_its_edited_fields() {
     let page = story_panel(code_story()).await;
-    page.find(r#"textarea[aria-label="0"]"#)
+    page.find(r#"textarea[aria-label="code"]"#)
         .type_text("cargo run\ncargo test")
         .await;
 
@@ -661,7 +661,7 @@ async fn switching_back_to_a_variant_keeps_its_edited_fields() {
     page.find(r#"select[aria-label="code"]"#).choose("1").await;
 
     assert_eq!(
-        page.find(r#"textarea[aria-label="0"]"#).value(),
+        page.find(r#"textarea[aria-label="code"]"#).value(),
         "cargo run\ncargo test",
         "{page}"
     );
@@ -675,7 +675,7 @@ async fn switching_back_to_a_variant_keeps_its_edited_fields() {
 #[wasm_bindgen_test]
 async fn resetting_an_enum_arg_restores_its_menu_and_field_in_the_panel() {
     let page = story_panel(code_story()).await;
-    page.find(r#"textarea[aria-label="0"]"#)
+    page.find(r#"textarea[aria-label="code"]"#)
         .type_text("edited")
         .await;
     page.find(r#"select[aria-label="code"]"#).choose("0").await;
@@ -688,7 +688,7 @@ async fn resetting_an_enum_arg_restores_its_menu_and_field_in_the_panel() {
         "{page}"
     );
     assert_eq!(
-        page.find(r#"textarea[aria-label="0"]"#).value(),
+        page.find(r#"textarea[aria-label="code"]"#).value(),
         "cargo test",
         "{page}"
     );
@@ -698,14 +698,14 @@ async fn resetting_an_enum_arg_restores_its_menu_and_field_in_the_panel() {
 #[wasm_bindgen_test]
 async fn choosing_a_matching_variant_carries_text_into_its_box_and_the_stage() {
     let page = story_panel(code_story()).await;
-    page.find(r#"textarea[aria-label="0"]"#)
+    page.find(r#"textarea[aria-label="code"]"#)
         .type_text("<b>hi</b>")
         .await;
 
     page.find(r#"select[aria-label="code"]"#).choose("3").await;
 
     assert_eq!(
-        page.find(r#"textarea[aria-label="0"]"#).value(),
+        page.find(r#"textarea[aria-label="code"]"#).value(),
         "<b>hi</b>",
         "{page}"
     );

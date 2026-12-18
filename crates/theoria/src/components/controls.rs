@@ -249,13 +249,29 @@ pub fn Controls(args: Vec<Arg>) -> impl IntoView {
 }
 
 fn row(arg: Arg) -> AnyView {
-    item_row(arg, None, true)
+    item_row(arg, None, None)
+}
+
+fn accessible_name(arg: Arg, parent: Option<&'static str>) -> &'static str {
+    if let Some(label) = arg.label() {
+        return label;
+    }
+    let name = arg.name();
+    if let Some(parent) = parent
+        && arg.switch().is_none()
+        && name.starts_with(|c: char| c.is_ascii_digit())
+    {
+        return parent;
+    }
+    name
 }
 
 /// The arg's row, with a Remove button in its head for an item of a list,
-/// and without a heading row when `headed` is false and there is no switch.
-fn item_row(arg: Arg, remove: Option<Callback<()>>, headed: bool) -> AnyView {
-    let (name, ty, control, switch) = (arg.name(), arg.ty(), arg.control(), arg.switch());
+/// and without a heading row when `parent` is `Some` and there is no switch.
+fn item_row(arg: Arg, remove: Option<Callback<()>>, parent: Option<&'static str>) -> AnyView {
+    let (ty, control, switch) = (arg.ty(), arg.control(), arg.switch());
+    let label = accessible_name(arg, parent);
+    let headed = parent.is_none();
     let rows = arg.rows();
     let group = matches!(
         control,
@@ -266,10 +282,10 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>, headed: bool) -> AnyView {
             let rows = group.args().into_iter().map(row).collect::<Vec<_>>();
             view! { <div class="control-fields">{rows}</div> }.into_any()
         }
-        ArgControl::List(list) => list_body(name, list).into_any(),
-        ArgControl::Variant(variant) => variant_body(name, variant).into_any(),
+        ArgControl::List(list) => list_body(label, list).into_any(),
+        ArgControl::Variant(variant) => variant_body(label, variant).into_any(),
         control => {
-            view! { <div class="control-input">{widget(name, control, rows)}</div> }.into_any()
+            view! { <div class="control-input">{widget(label, control, rows)}</div> }.into_any()
         }
     };
     let remove = remove.map(|remove| {
@@ -277,21 +293,20 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>, headed: bool) -> AnyView {
             <button
                 type="button"
                 class="control-remove"
-                aria-label=format!("Remove {name}")
+                aria-label=format!("Remove {label}")
                 on:click=move |_| remove.run(())
             >
                 "Remove"
             </button>
         }
     });
-    let heading = arg.label().unwrap_or(name);
     let (head, body) = match switch {
         Some(on) => (
             Some(
                 view! {
                     <label class="control-name control-switch">
-                        {widget(name, ArgControl::Bool(on), None)}
-                        {heading}
+                        {widget(label, ArgControl::Bool(on), None)}
+                        {label}
                     </label>
                 }
                 .into_any(),
@@ -299,7 +314,7 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>, headed: bool) -> AnyView {
             (move || on.get().then(body)).into_any(),
         ),
         None => (
-            headed.then(|| view! { <span class="control-name">{heading}</span> }.into_any()),
+            headed.then(|| view! { <span class="control-name">{label}</span> }.into_any()),
             body(),
         ),
     };
@@ -313,13 +328,13 @@ fn item_row(arg: Arg, remove: Option<Callback<()>>, headed: bool) -> AnyView {
         }
     });
     view! {
-        <div class="control-row" role=group.then_some("group") aria-label=group.then_some(name)>
+        <div class="control-row" role=group.then_some("group") aria-label=group.then_some(label)>
             {head}
             {arg.description().map(|text| view! {
                 <div class="control-description"><Markdown text=text /></div>
             })}
             {body}
-            {arg.code().map(|code| code_block(name, code))}
+            {arg.code().map(|code| code_block(label, code))}
         </div>
     }
     .into_any()
@@ -347,10 +362,10 @@ fn variant_body(name: &'static str, variant: VariantControl) -> impl IntoView {
     let fields = move || {
         let args = variant.args();
         (!args.is_empty()).then(|| {
-            let headed = args.len() > 1;
+            let parent = (args.len() == 1).then_some(name);
             let rows = args
                 .into_iter()
-                .map(|arg| item_row(arg, None, headed))
+                .map(|arg| item_row(arg, None, parent))
                 .collect::<Vec<_>>();
             view! { <div class="control-fields">{rows}</div> }
         })
@@ -385,7 +400,7 @@ fn list_body(name: &'static str, list: ListControl) -> impl IntoView {
                 item_row(
                     item,
                     Some(Callback::new(move |()| list.remove(index))),
-                    true,
+                    None,
                 )
             })
             .collect::<Vec<_>>()

@@ -728,7 +728,7 @@ fn an_enum_arg_renders_its_variant_menu_and_selected_variants_fields() {
     );
     assert_eq!(
         group
-            .find(".control-fields textarea[aria-label='0']")
+            .find(".control-fields textarea[aria-label=code]")
             .attr("rows"),
         Some("4"),
         "{dom}"
@@ -759,7 +759,7 @@ fn a_one_field_tuple_variant_renders_its_control_without_a_heading_row() {
     assert_eq!(group.count(".control-fields .control-head"), 0, "{dom}");
     assert_eq!(
         group
-            .find(".control-fields textarea[aria-label='0']")
+            .find(".control-fields textarea[aria-label=code]")
             .attr("rows"),
         Some("4"),
         "{dom}"
@@ -812,6 +812,11 @@ fn a_multi_field_variant_keeps_a_heading_for_each_field() {
         ["first", "second"],
         "{dom}"
     );
+    assert_eq!(
+        group.attrs(".control-fields input", "aria-label"),
+        [Some("first"), Some("second")],
+        "{dom}"
+    );
 }
 
 #[derive(Clone, Debug, StoryArg)]
@@ -841,7 +846,7 @@ fn a_one_field_variant_with_a_switch_keeps_its_heading_row() {
 #[derive(Clone, Debug, StoryArg)]
 #[story_arg(seed = LabelledCode::Text(String::new()))]
 enum LabelledCode {
-    Text(#[story_arg(name = "code", lines)] String),
+    Text(#[story_arg(name = "source", lines)] String),
 }
 
 #[story(
@@ -855,7 +860,7 @@ fn labelled_tab(tab: Signal<(&'static str, LabelledCode)>) -> impl IntoView {
 }
 
 #[test]
-fn tuple_fields_with_labels_render_only_the_label_while_keeping_index_aria_label() {
+fn tuple_fields_with_labels_name_their_headings_and_controls_by_the_label() {
     let dom = panel_of(labelled_tab());
     let group = dom.find("[role=group][aria-label=tab]");
     assert_eq!(
@@ -865,16 +870,60 @@ fn tuple_fields_with_labels_render_only_the_label_while_keeping_index_aria_label
     );
     assert_eq!(
         group
-            .find(".control-fields input[aria-label='0']")
+            .find(".control-fields input[aria-label=label]")
             .attr("value"),
         Some("main.rs"),
         "{dom}"
     );
+    let code_group = group.find("[role=group][aria-label=code]");
     assert_eq!(
-        group
-            .find(".control-fields textarea[aria-label='0']")
+        code_group.find("select").attr("aria-label"),
+        Some("code"),
+        "{dom}"
+    );
+    assert_eq!(
+        code_group
+            .find(".control-fields textarea[aria-label=source]")
             .attr("rows"),
         Some("4"),
+        "{dom}"
+    );
+}
+
+#[story(
+    tab(
+        default = ("main.rs", Code::Text("fn main() {}".into())),
+        fields = ("label", "code"),
+    )
+)]
+fn labelled_tab_with_unlabelled_variant(tab: Signal<(&'static str, Code)>) -> impl IntoView {
+    view! { <p>{move || tab.get().0}</p> }
+}
+
+#[test]
+fn an_unlabelled_one_field_tuple_variant_inherits_its_enum_display_name() {
+    let dom = panel_of(labelled_tab_with_unlabelled_variant());
+    let code_group = dom.find("[role=group][aria-label=tab] [role=group][aria-label=code]");
+    assert_eq!(
+        code_group
+            .find(".control-fields textarea")
+            .attr("aria-label"),
+        Some("code"),
+        "{dom}"
+    );
+}
+
+#[story(pair(default = ("a", vec![]), fields = ("label", "shades")))]
+fn pair_with_labelled_list(pair: Signal<(&'static str, Vec<Shade>)>) -> impl IntoView {
+    view! { <p>{move || pair.get().0}</p> }
+}
+
+#[test]
+fn a_labelled_list_tuple_field_names_its_add_button_by_the_label() {
+    let dom = panel_of(pair_with_labelled_list());
+    assert_eq!(
+        dom.find("button.control-add").attr("aria-label"),
+        Some("Add to shades"),
         "{dom}"
     );
 }
@@ -899,7 +948,7 @@ fn a_switched_tuple_field_renders_only_its_label() {
         group
             .find(".control-switch input[type=checkbox]")
             .attr("aria-label"),
-        Some("0"),
+        Some("shade"),
         "{dom}"
     );
 }
