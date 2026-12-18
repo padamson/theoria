@@ -686,12 +686,12 @@ fn a_list_has_one_add_button_named_for_it() {
 }
 
 #[test]
-fn a_list_arg_shows_its_value_as_pretty_debug_writes_it() {
+fn a_list_arg_shows_its_value_as_a_vec_macro_expression() {
     let dom = panel_of(edges());
     assert_eq!(
         dom.find("[role=group][aria-label=edges] > .control-code code")
             .text_content(),
-        "[\n    Edge {\n        depth: 1.0,\n    },\n    Edge {\n        depth: 2.0,\n    },\n]",
+        "vec![\n    Edge {\n        depth: 1.0,\n    },\n    Edge {\n        depth: 2.0,\n    },\n]",
         "{dom}"
     );
 }

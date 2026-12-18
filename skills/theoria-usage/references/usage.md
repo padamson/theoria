@@ -72,7 +72,9 @@
   derived struct or enum replaces that default `{:#?}` output with a
   `fn(&Self) -> String` formatter (which composes when the type sits inside a
   pair, `Option`, `Vec`, or outer struct, and combines with `seed` and `color`
-  on the same type). `#[story_arg(color)]` on a `&'static str` field
+  on the same type). Return an expression a trailing `,` can follow (use a
+  `/* ... */` block comment rather than a trailing `//` line comment, which
+  would comment out the comma in an outer list, tuple, or struct). `#[story_arg(color)]` on a `&'static str` field
   makes it a color, and on the struct makes every field written
   `&'static str` one (a type alias for it is not seen there).
   `#[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]` on
@@ -116,8 +118,8 @@
   (`tabs[0]`), each with a Remove button (named `Remove tabs[0]`), and an
   Add button (named `Add to tabs`) that appends an item at the struct's
   seed, which the struct needs here too. A reset puts back the items the
-  list started with, at their start values. A list's code is the list as
-  `{:#?}` writes it; its items show none of their own. Its control is
+  list started with, at their start values. A list's code is `vec![...]` with
+  its items formatted as `{:#?}` writes them; its items show none of their own. Its control is
   `ArgControl::List(list)`: `list.items()` gives each item's group arg,
   and `list.add()` and `list.remove(index)` do what the buttons do. A
   `Vec` of anything else has no control; a list of leaves (`Vec<String>`)

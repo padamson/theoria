@@ -737,7 +737,7 @@ struct CodeInput {
 fn format_code_input(input: &CodeInput) -> String {
     match input.language.value() {
         None => format!("{:?}", input.code),
-        Some(ext) => format!("Code::html(snippets::SNIPPET) // snippets/snippet.{ext}"),
+        Some(ext) => format!("Code::html(snippets::SNIPPET) /* snippets/snippet.{ext} */"),
     }
 }
 
@@ -765,14 +765,15 @@ fn story_arg_copy_formats_a_struct_and_composes_in_a_vec() {
         input.field("language").select_label("Rust");
         assert_eq!(
             input.code(),
-            "Code::html(snippets::SNIPPET) // snippets/snippet.rs"
+            "Code::html(snippets::SNIPPET) /* snippets/snippet.rs */"
         );
 
         let tabs = story.controls().arg("tabs");
         tabs.item(0).field("language").select_label("Rust");
+        tabs.add();
         assert_eq!(
             tabs.code(),
-            "[\n    Code::html(snippets::SNIPPET) // snippets/snippet.rs,\n]"
+            "vec![\n    Code::html(snippets::SNIPPET) /* snippets/snippet.rs */,\n    \"fn main() {}\",\n]"
         );
     });
 }

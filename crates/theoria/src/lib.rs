@@ -1207,9 +1207,9 @@ pub mod __private {
     }
 
     /// How a value is shown in the panel's Copy box. Matches `{:#?}` for most
-    /// leaves, structs, `Option`, and `Vec`, formats `String` as
-    /// `String::from("...")`, and lets derived enums qualify their variant
-    /// names without touching the user's `Debug`.
+    /// leaves, structs, and `Option`, formats `String` as
+    /// `String::from("...")` and `Vec` as `vec![...]`, and lets derived enums
+    /// qualify their variant names without touching the user's `Debug`.
     pub trait Code {
         fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result;
     }
@@ -1242,6 +1242,7 @@ pub mod __private {
 
     impl<T: Code> Code for Vec<T> {
         fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("vec!")?;
             f.debug_list().entries(self.iter().map(AsCode)).finish()
         }
     }
@@ -1758,7 +1759,9 @@ pub mod __private {
 ///
 /// `#[story_arg(copy = path)]` on a derived struct or enum replaces the default
 /// `{:#?}` Copy text with a `fn(&Self) -> String` formatter (and composes when
-/// the type sits inside a tuple, `Option`, `Vec`, or outer struct):
+/// the type sits inside a tuple, `Option`, `Vec`, or outer struct). Return an
+/// expression a trailing `,` can follow (use `/* ... */` rather than a trailing
+/// `//` line comment so outer lists, tuples, and structs stay valid Rust):
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -4761,14 +4764,16 @@ mod list_tests {
     }
 
     #[test]
-    fn a_list_args_code_is_the_list_as_pretty_debug_writes_it() {
+    fn a_list_args_code_writes_a_vec_macro_expression() {
         Owner::new().with(|| {
             let story = no_tabs();
-            list(&story).add();
             let code = story.arg("tabs").unwrap().code().expect("code");
+            assert_eq!(code.get_untracked(), "vec![]");
+
+            list(&story).add();
             assert_eq!(
                 code.get_untracked(),
-                "[\n    Tab {\n        label: \"New\",\n        width: 1.0,\n    },\n]"
+                "vec![\n    Tab {\n        label: \"New\",\n        width: 1.0,\n    },\n]"
             );
         });
     }
@@ -5353,7 +5358,7 @@ mod enum_tests {
             list.add();
             assert_eq!(
                 items_arg.code().unwrap().get_untracked(),
-                "[\n    Code::Html(\n        String::from(\"<b>a</b>\"),\n    ),\n    Code::Plain,\n]"
+                "vec![\n    Code::Html(\n        String::from(\"<b>a</b>\"),\n    ),\n    Code::Plain,\n]"
             );
         });
     }
@@ -5530,7 +5535,7 @@ mod pair_tests {
             list.add();
             assert_eq!(
                 arg.code().unwrap().get_untracked(),
-                "[\n    (\n        \"Shell\",\n        Code::Text(\n            String::from(\"cargo test\"),\n        ),\n    ),\n    (\n        \"\",\n        Code::Plain,\n    ),\n]"
+                "vec![\n    (\n        \"Shell\",\n        Code::Text(\n            String::from(\"cargo test\"),\n        ),\n    ),\n    (\n        \"\",\n        Code::Plain,\n    ),\n]"
             );
             story.view()
         });
