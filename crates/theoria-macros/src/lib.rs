@@ -583,6 +583,8 @@ struct ItemOptions {
     /// Where an `Option` of the type starts its fields from `None`, and a
     /// `Vec` starts an item it adds.
     seed: Option<Expr>,
+    /// Custom `fn(&Self) -> String` formatter for the panel's Copy box.
+    copy: Option<syn::Path>,
 }
 
 /// An option's name, empty for a path that is not one identifier.
@@ -614,9 +616,18 @@ fn item_options(attrs: &[Attribute]) -> syn::Result<ItemOptions> {
                         return Err(meta.error("`seed` is given twice"));
                     }
                 }
+                "copy" => {
+                    if !meta.input.peek(Token![=]) {
+                        return Err(meta.error("`copy` is written `copy = <path>`"));
+                    }
+                    let copy: syn::Path = meta.value()?.parse()?;
+                    if found.copy.replace(copy).is_some() {
+                        return Err(meta.error("`copy` is given twice"));
+                    }
+                }
                 _ => {
                     return Err(meta.error(format!(
-                        "`{}` is not a story_arg option here; expected `color` or `seed`",
+                        "`{}` is not a story_arg option here; expected `color`, `seed`, or `copy`",
                         meta.path.to_token_stream(),
                     )));
                 }
@@ -840,6 +851,7 @@ fn story_arg_traits(
     ident: &Ident,
     label: &str,
     seed: Option<Expr>,
+    copy: Option<syn::Path>,
     code_body: &TokenStream2,
     arg_body: &TokenStream2,
 ) -> TokenStream2 {
@@ -854,6 +866,18 @@ fn story_arg_traits(
             }
         }
     });
+    let code_body = match copy {
+        Some(path) => {
+            let formatted = quote_spanned!(path.span()=>
+                let __code: ::std::string::String = #path(self);
+            );
+            quote! {
+                #formatted
+                f.write_str(&__code)
+            }
+        }
+        None => code_body.clone(),
+    };
     quote! {
         #[automatically_derived]
         impl theoria::__private::Sealed for #ident {}
@@ -962,6 +986,7 @@ fn story_arg_struct(
         ident,
         &label,
         opts.seed,
+        opts.copy,
         &quote!(f.debug_struct(#label)#(#code_fields)*.finish()),
         &quote! {
             #(#lets)*
@@ -1143,6 +1168,7 @@ fn story_arg_enum(
         ident,
         &label,
         opts.seed,
+        opts.copy,
         &quote! {
             match self {
                 #(#code_arms,)*
@@ -1494,6 +1520,53 @@ mod tests {
             }
         ));
         assert!(err.contains("`seed` is written `seed = "), "got: {err}");
+    }
+
+    #[test]
+    fn copy_on_a_field_is_refused() {
+        let err = refused(quote!(
+            struct Theme {
+                #[story_arg(copy = format_theme)]
+                ink: &'static str,
+            }
+        ));
+        assert!(
+            err.contains("`copy` is not a story_arg option here"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn copy_given_twice_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(copy = first, copy = second)]
+            struct Theme {
+                ink: &'static str,
+            }
+        ));
+        assert!(err.contains("`copy` is given twice"), "got: {err}");
+    }
+
+    #[test]
+    fn copy_with_no_value_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(copy)]
+            struct Theme {
+                ink: &'static str,
+            }
+        ));
+        assert!(err.contains("`copy` is written `copy = "), "got: {err}");
+    }
+
+    #[test]
+    fn copy_with_a_non_path_is_refused() {
+        let err = refused(quote!(
+            #[story_arg(copy = "format_theme")]
+            struct Theme {
+                ink: &'static str,
+            }
+        ));
+        assert!(err.contains("expected identifier"), "got: {err}");
     }
 
     #[test]

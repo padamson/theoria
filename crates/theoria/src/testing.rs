@@ -47,7 +47,8 @@ impl<'a> Controls<'a> {
 /// Walk to a nested control with [`field`](Self::field) and
 /// [`item`](Self::item), then edit it (`set_*`, `select*`, `add`, `remove`,
 /// `reset`) or read its current state (`bool`, `num`, `bounded`, `text`,
-/// `color`, `selected`, `selected_label`, `switch`, `label`, `rows`, `arg`).
+/// `color`, `selected`, `selected_label`, `switch`, `code`, `label`, `rows`,
+/// `arg`).
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -430,6 +431,19 @@ impl Control {
             panic!("`{}` has no switch", self.path);
         };
         switch.get_untracked()
+    }
+
+    /// The text the panel's Copy button puts on the clipboard for this arg.
+    ///
+    /// # Panics
+    ///
+    /// If this control has no Copy box (leaf args and nested fields do not).
+    #[must_use]
+    pub fn code(&self) -> String {
+        let Some(code) = self.arg.code() else {
+            panic!("`{}` has no Copy box", self.path);
+        };
+        code.get_untracked()
     }
 }
 

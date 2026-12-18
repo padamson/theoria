@@ -698,3 +698,120 @@ fn switch_without_a_switch_panics_naming_the_path() {
         let _ = structured().controls().arg("theme").switch();
     });
 }
+
+#[test]
+fn code_reads_a_struct_args_copy_text_and_follows_edits() {
+    Owner::new().with(|| {
+        let story = structured();
+        let theme = story.controls().arg("theme");
+        assert_eq!(theme.code(), "Theme {\n    paper: \"#f6f1e7\",\n}");
+        theme.field("paper").set_color("#111111");
+        assert_eq!(theme.code(), "Theme {\n    paper: \"#111111\",\n}");
+    });
+}
+
+#[test]
+#[should_panic(expected = "`words` has no Copy box")]
+fn code_on_a_leaf_panics_naming_the_path() {
+    Owner::new().with(|| {
+        let _ = leaves().controls().arg("words").code();
+    });
+}
+
+#[test]
+#[should_panic(expected = "`theme.paper` has no Copy box")]
+fn code_on_a_nested_field_panics_naming_the_full_path() {
+    Owner::new().with(|| {
+        let _ = structured().controls().arg("theme").field("paper").code();
+    });
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(copy = format_code_input, seed = CodeInput { language: Choice::labelled([("Plain", None), ("Rust", Some("rs"))]), code: "fn main() {}".into() })]
+struct CodeInput {
+    language: Choice<Option<&'static str>>,
+    #[story_arg(lines)]
+    code: String,
+}
+
+fn format_code_input(input: &CodeInput) -> String {
+    match input.language.value() {
+        None => format!("{:?}", input.code),
+        Some(ext) => format!("Code::html(snippets::SNIPPET) // snippets/snippet.{ext}"),
+    }
+}
+
+#[story(
+    input = CodeInput {
+        language: Choice::labelled([("Plain", None), ("Rust", Some("rs"))]),
+        code: "let x = 1;".into(),
+    },
+    tabs = vec![CodeInput {
+        language: Choice::labelled([("Plain", None), ("Rust", Some("rs"))]),
+        code: "let x = 1;".into(),
+    }],
+)]
+fn custom_copy_struct(input: Signal<CodeInput>, tabs: Signal<Vec<CodeInput>>) -> impl IntoView {
+    view! { <p data-n=move || tabs.get().len()>{move || input.get().code}</p> }
+}
+
+#[test]
+fn story_arg_copy_formats_a_struct_and_composes_in_a_vec() {
+    Owner::new().with(|| {
+        let story = custom_copy_struct();
+        let input = story.controls().arg("input");
+        assert_eq!(input.code(), "\"let x = 1;\"");
+
+        input.field("language").select_label("Rust");
+        assert_eq!(
+            input.code(),
+            "Code::html(snippets::SNIPPET) // snippets/snippet.rs"
+        );
+
+        let tabs = story.controls().arg("tabs");
+        tabs.item(0).field("language").select_label("Rust");
+        assert_eq!(
+            tabs.code(),
+            "[\n    Code::html(snippets::SNIPPET) // snippets/snippet.rs,\n]"
+        );
+    });
+}
+
+#[derive(Clone, Debug, StoryArg)]
+#[story_arg(color, seed = Swatch::Solid("#ffffff"), copy = Swatch::format_copy)]
+enum Swatch {
+    Solid(&'static str),
+    None,
+}
+
+impl Swatch {
+    fn format_copy(&self) -> String {
+        match self {
+            Self::Solid(hex) => format!("Swatch::hex({hex:?})"),
+            Self::None => String::from("Swatch::transparent()"),
+        }
+    }
+}
+
+#[story(swatch = Some(Swatch::Solid("#243832")))]
+fn custom_copy_enum(swatch: Signal<Option<Swatch>>) -> impl IntoView {
+    view! { <p>{move || format!("{:?}", swatch.get())}</p> }
+}
+
+#[test]
+fn story_arg_copy_formats_an_enum_combined_with_seed_and_color() {
+    Owner::new().with(|| {
+        let story = custom_copy_enum();
+        let swatch = story.controls().arg("swatch");
+        assert_eq!(swatch.code(), "Some(\n    Swatch::hex(\"#243832\"),\n)");
+
+        swatch.field("0").set_color("#112233");
+        assert_eq!(swatch.code(), "Some(\n    Swatch::hex(\"#112233\"),\n)");
+
+        swatch.select_label("None");
+        assert_eq!(swatch.code(), "Some(\n    Swatch::transparent(),\n)");
+
+        swatch.set_switch(false);
+        assert_eq!(swatch.code(), "None");
+    });
+}

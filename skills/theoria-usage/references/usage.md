@@ -68,7 +68,11 @@
   `String::from("...")`, and a `Bounded` or
   `Color` field reads as theoria's struct, not as the code that builds it.
   A `Choice` field reads as its selected value's `Debug`, or, for a
-  `Choice::coded`, as its selected label. `#[story_arg(color)]` on a `&'static str` field
+  `Choice::coded`, as its selected label. `#[story_arg(copy = path)]` on a
+  derived struct or enum replaces that default `{:#?}` output with a
+  `fn(&Self) -> String` formatter (which composes when the type sits inside a
+  pair, `Option`, `Vec`, or outer struct, and combines with `seed` and `color`
+  on the same type). `#[story_arg(color)]` on a `&'static str` field
   makes it a color, and on the struct makes every field written
   `&'static str` one (a type alias for it is not seen there).
   `#[story_arg(length(min = 0, max = 2, step = 0.125, unit = "rem"))]` on
@@ -147,7 +151,9 @@
   or beside a control option, not `skip`) to show a display name in place of
   its index (`code`) in the panel while keeping `"0"` as `Arg::name()`.
   The enum takes `#[story_arg(seed = ...)]` for an `Option` or a `Vec` of
-  it, and `#[story_arg(color)]` for its `&'static str` fields. Copy text
+  it, `#[story_arg(color)]` for its `&'static str` fields, and
+  `#[story_arg(copy = path)]` to format its Copy text with a
+  `fn(&Self) -> String`. Without `copy`, Copy text
   qualifies each variant with the enum's name (`Code::Html(..)`). Its
   control is `ArgControl::Variant(variant)`: `variant.labels()`,
   `variant.selected()`, `variant.select(index)`, `variant.args()`, and
@@ -215,7 +221,8 @@
   `select(index)` and `select_label(label)` (for a `Choice` or enum),
   `set_switch`, `add`, `remove(index)`, and `reset()`, and reads each
   control's current state with `bool()`, `num()`, `bounded()`, `text()`,
-  `color()`, `selected()`, `selected_label()`, `switch()`, `label()`,
+  `color()`, `selected()`, `selected_label()`, `switch()`, `code()` (the text
+  the panel's Copy button puts on the clipboard), `label()`,
   `rows()`, and `arg()`. Any wrong control
   kind, missing name or label, or out-of-range index panics naming the
   control's full path (`tabs[0].1.0`). `story.arg(name)` is still there

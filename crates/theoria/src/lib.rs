@@ -1756,6 +1756,52 @@ pub mod __private {
 /// }
 /// ```
 ///
+/// `#[story_arg(copy = path)]` on a derived struct or enum replaces the default
+/// `{:#?}` Copy text with a `fn(&Self) -> String` formatter (and composes when
+/// the type sits inside a tuple, `Option`, `Vec`, or outer struct):
+///
+/// ```
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// #[story_arg(copy = format_snippet)]
+/// struct Snippet {
+///     #[story_arg(lines)]
+///     code: String,
+/// }
+///
+/// fn format_snippet(snippet: &Snippet) -> String {
+///     format!("Code::text({:?})", snippet.code)
+/// }
+///
+/// #[story(snippet = Snippet { code: "cargo test".into() })]
+/// fn preview(snippet: Signal<Snippet>) -> impl IntoView {
+///     view! { <pre>{move || snippet.get().code}</pre> }
+/// }
+///
+/// Owner::new().with(|| {
+///     let story = preview();
+///     assert_eq!(story.controls().arg("snippet").code(), "Code::text(\"cargo test\")");
+/// });
+/// ```
+///
+/// A formatter whose signature is not `fn(&Self) -> String` does not compile:
+///
+/// ```compile_fail,E0308
+/// use theoria::StoryArg;
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// #[story_arg(copy = wrong_return)]
+/// struct Snippet {
+///     code: String,
+/// }
+///
+/// fn wrong_return(_: &Snippet) -> &'static str {
+///     "nope"
+/// }
+/// ```
+///
 /// Implement it outside theoria with the derive. The traits the derive
 /// implements are hidden and not stable API, and the trait's method is the
 /// `#[story]` macro's to call.
