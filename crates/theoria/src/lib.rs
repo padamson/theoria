@@ -49,6 +49,7 @@ extern crate self as theoria;
 use leptos::prelude::*;
 
 mod components;
+mod highlight;
 mod sweep;
 pub mod testing;
 

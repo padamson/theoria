@@ -101,3 +101,11 @@
 .theoria-code summary { cursor: pointer; color: #5c6b4f; font-weight: 600; }
 .theoria-code pre { margin: 8px 0 0; padding: 12px; border-radius: 10px; }
 .theoria-code pre, .theoria-controls .control-code pre { background: #2c2a25; color: #f3eee3; overflow: auto; }
+.theoria-code .theoria-hl-kw { color: #e58d73; }
+.theoria-code .theoria-hl-type { color: #88c0d0; }
+.theoria-code .theoria-hl-macro { color: #c8a2d8; }
+.theoria-code .theoria-hl-str { color: #a8c686; }
+.theoria-code .theoria-hl-num { color: #e6b96c; }
+.theoria-code .theoria-hl-cmt { color: #a09888; font-style: italic; }
+.theoria-code .theoria-hl-lt { color: #d98a9b; }
+.theoria-code .theoria-hl-attr { color: #d4a86a; }

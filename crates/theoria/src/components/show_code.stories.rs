@@ -10,7 +10,14 @@ use crate::Story;
 pub fn stories() -> Vec<Story> {
     vec![Story::new("ShowCode · block", || {
         view! {
-            <ShowCode source="view! { <Yard yard_w=70.0 yard_d=30.0 px_ft=12.0 /> }" />
+            <ShowCode source=concat!(
+                "// Warm palette preview for every highlighted Rust token kind.\n",
+                "#[story(name = \"Yard/Default\")]\n",
+                "fn yard<'a>(label: &'static str) -> impl IntoView {\n",
+                "    let yard_w = 70.0;\n",
+                "    view! { <Yard label=label yard_w=yard_w yard_d=30.0 px_ft=12.0 /> }\n",
+                "}"
+            ) />
         }
     })]
 }
