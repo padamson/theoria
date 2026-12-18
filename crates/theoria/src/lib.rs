@@ -329,17 +329,7 @@ impl ChoiceControl {
 /// }
 /// ```
 ///
-/// A `Choice` arg with no list in the attribute does not compile:
-///
-/// ```compile_fail
-/// use leptos::prelude::*;
-/// use theoria::{Choice, story};
-///
-/// #[story]
-/// fn bar(build: Choice<&'static str>) -> impl IntoView {
-///     view! { <p>{build.value()}</p> }
-/// }
-/// ```
+/// A `Choice` arg with no list in the attribute does not compile.
 ///
 /// A struct arg's code shows a `Choice` field as its selected value's
 /// `Debug`. Where that is not the code a site writes, as a `fn`'s address or
@@ -1375,17 +1365,7 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// Any other type is a compile error at the parameter:
-///
-/// ```compile_fail
-/// use leptos::prelude::*;
-/// use theoria::story;
-///
-/// #[story(label = "Ink")]
-/// fn swatch(label: Signal<String>, bold: i32) -> impl IntoView {
-///     view! { <b>{move || label.get()}</b> }
-/// }
-/// ```
+/// Any other type is a compile error at the parameter.
 ///
 /// A struct that derives `StoryArg` (and `Clone` and `Debug`) is one arg with
 /// a control per field, picked by the field's type as a parameter's is, with
@@ -1427,57 +1407,9 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// A struct that is not `Debug` does not compile:
-///
-/// ```compile_fail,E0277
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, StoryArg)]
-/// struct Card {
-///     width: f64,
-/// }
-/// ```
-///
-/// A seed is a value of the struct, and anything else is a compile error at
-/// the seed:
-///
-/// ```compile_fail,E0308
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// #[story_arg(seed = 5)]
-/// struct Palette {
-///     paper: String,
-/// }
-/// ```
-///
-/// An `Option` of anything but such a struct has no control, and an `Option`
-/// of a struct with no seed does not compile:
-///
-/// ```compile_fail,E0277
-/// use leptos::prelude::*;
-/// use theoria::{StoryArg, story};
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Palette {
-///     paper: String,
-/// }
-///
-/// #[story]
-/// fn page(dark: Option<Palette>) -> impl IntoView {
-///     view! { <main>"Hello"</main> }
-/// }
-/// ```
-///
-///
-/// ```compile_fail,E0277
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Card {
-///     width: Option<f64>,
-/// }
-/// ```
+/// A struct without `Debug`, a seed whose type does not match the struct, an
+/// `Option` of a struct with no seed, or an `Option` of a non-struct type does
+/// not compile.
 ///
 /// A `Vec` of such a struct, as a field or a parameter, is a list: a group
 /// of its fields per item, named by its place (`tabs[0]`), each with a
@@ -1502,33 +1434,8 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// A `Vec` of a struct with no seed does not compile, and a `Vec` of
-/// anything else has no control:
-///
-/// ```compile_fail,E0277
-/// use leptos::prelude::*;
-/// use theoria::{StoryArg, story};
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Tab {
-///     label: String,
-/// }
-///
-/// #[story]
-/// fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
-///     view! { <p>{tabs.len()}</p> }
-/// }
-/// ```
-///
-/// ```compile_fail,E0277
-/// use leptos::prelude::*;
-/// use theoria::story;
-///
-/// #[story]
-/// fn widths(widths: Vec<f64>) -> impl IntoView {
-///     view! { <p>{widths.len()}</p> }
-/// }
-/// ```
+/// A `Vec` of a struct with no seed or of an unsupported element type does not
+/// compile.
 ///
 /// An enum that derives `StoryArg` (and `Clone` and `Debug`) is a menu of
 /// its variants followed by the chosen variant's fields, with unit, tuple,
@@ -1558,17 +1465,7 @@ pub mod __private {
 /// ```
 ///
 /// An enum variant whose field type does not implement `Default` does not
-/// compile:
-///
-/// ```compile_fail,E0277
-/// use theoria::{Choice, StoryArg};
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// enum Kind {
-///     Plain,
-///     Picked(Choice<&'static str>),
-/// }
-/// ```
+/// compile.
 ///
 /// A pair `(A, B)` of field types (such as `(&'static str, Code)`) is a group
 /// of two controls named `"0"` and `"1"`, as a parameter or a field, and its
@@ -1602,82 +1499,9 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// `fields = (...)` on an arg that is not a pair (or an `Option` or `Vec` of
-/// one) does not compile:
-///
-/// ```compile_fail,E0277
-/// use leptos::prelude::*;
-/// use theoria::story;
-///
-/// #[story(label(default = "hi", fields = ("a", "b")))]
-/// fn greeting(label: String) -> impl IntoView {
-///     view! { <p>{label}</p> }
-/// }
-/// ```
-///
-/// `seed = ...` on an arg that is not an `Option` or a `Vec` does not compile:
-///
-/// ```compile_fail,E0277
-/// use leptos::prelude::*;
-/// use theoria::story;
-///
-/// #[story(label(seed = "hi"))]
-/// fn greeting(label: String) -> impl IntoView {
-///     view! { <p>{label}</p> }
-/// }
-/// ```
-///
-/// `seed = ...` with `fields = (...)` on a `Vec` of a struct (not a pair) does
-/// not compile:
-///
-/// ```compile_fail,E0277
-/// use leptos::prelude::*;
-/// use theoria::{StoryArg, story};
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Tab {
-///     label: String,
-/// }
-///
-/// #[story(tabs(seed = Tab { label: "New".into() }, fields = ("a", "b")))]
-/// fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
-///     view! { <p>{tabs.len()}</p> }
-/// }
-/// ```
-///
-/// A per-arg `seed` of the wrong type does not compile:
-///
-/// ```compile_fail,E0308
-/// use leptos::prelude::*;
-/// use theoria::{StoryArg, story};
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Tab {
-///     label: String,
-/// }
-///
-/// #[story(tabs(seed = 5))]
-/// fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
-///     view! { <p>{tabs.len()}</p> }
-/// }
-/// ```
-///
-/// A `Vec` of pairs whose element has no seed does not compile:
-///
-/// ```compile_fail,E0277
-/// use leptos::prelude::*;
-/// use theoria::{StoryArg, story};
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// enum Code {
-///     Plain,
-/// }
-///
-/// #[story]
-/// fn code_tabs(tabs: Vec<(&'static str, Code)>) -> impl IntoView {
-///     view! { <p>{tabs.len()}</p> }
-/// }
-/// ```
+/// Passing `fields = (...)` on a non-pair, `seed = ...` on a non-collection or
+/// with the wrong type, or omitting a seed on a `Vec` of pairs does not
+/// compile.
 ///
 /// ```
 /// use leptos::prelude::*;
@@ -1708,55 +1532,9 @@ pub mod __private {
 /// }
 /// ```
 ///
-/// `#[story_arg(skip)]` keeps a field at its default with no control; a
-/// field of any other type without it is a compile error at the field:
-///
-/// ```compile_fail,E0277
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Theme {
-///     paper: &'static str,
-///     version: u32,
-/// }
-/// ```
-///
-/// and so is `#[story_arg(length(..))]` on a field that is not a
-/// `&'static str`:
-///
-/// ```compile_fail,E0277
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Theme {
-///     #[story_arg(length(min = 0, max = 2, unit = "rem"))]
-///     radius: f64,
-/// }
-/// ```
-///
-/// and so is `#[story_arg(color)]` on a field that is not a `&'static str`:
-///
-/// ```compile_fail,E0277
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Theme {
-///     #[story_arg(color)]
-///     paper: String,
-/// }
-/// ```
-///
-/// and so is `#[story_arg(lines)]` on a field that is not text:
-///
-/// ```compile_fail,E0277
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// struct Tab {
-///     #[story_arg(lines)]
-///     code: f64,
-/// }
-/// ```
+/// `#[story_arg(skip)]` keeps a field at its default with no control; an
+/// unsupported field type without it, `length(..)` or `color` on a non-`&'static
+/// str` field, or `lines` on a non-text field is a compile error at the field.
 ///
 /// `#[story_arg(copy = path)]` on a derived struct or enum replaces the default
 /// `{:#?}` Copy text with a `fn(&Self) -> String` formatter (and composes when
@@ -1790,21 +1568,7 @@ pub mod __private {
 /// });
 /// ```
 ///
-/// A formatter whose signature is not `fn(&Self) -> String` does not compile:
-///
-/// ```compile_fail,E0308
-/// use theoria::StoryArg;
-///
-/// #[derive(Clone, Debug, StoryArg)]
-/// #[story_arg(copy = wrong_return)]
-/// struct Snippet {
-///     code: String,
-/// }
-///
-/// fn wrong_return(_: &Snippet) -> &'static str {
-///     "nope"
-/// }
-/// ```
+/// A formatter whose signature is not `fn(&Self) -> String` does not compile.
 ///
 /// Implement it outside theoria with the derive. The traits the derive
 /// implements are hidden and not stable API, and the trait's method is the

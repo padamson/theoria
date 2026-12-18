@@ -1,0 +1,14 @@
+error[E0277]: `seed = ...` with `fields = (...)` is for an `Option` or a `Vec` of pairs `(A, B)`, not `Vec<Tab>`
+  --> tests/ui/fields_on_vec_of_struct.rs:10:20
+   |
+10 | fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
+   |                    ^^^ not an `Option` or `Vec` of pairs
+   |
+   = help: the trait `theoria::__private::SeedPairArg` is not implemented for `Vec<Tab>`
+help: the trait `theoria::__private::SeedPairArg` is implemented for `Vec<(A, B)>`
+  --> src/lib.rs
+   |
+   | / impl<A, B> __private::SeedPairArg for Vec<(A, B)>
+   | | where
+   | |     (A, B): __private::Struct + __private::PairArg,
+   | |___________________________________________________^

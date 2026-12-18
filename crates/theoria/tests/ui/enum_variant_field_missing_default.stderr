@@ -1,0 +1,5 @@
+error[E0277]: the trait bound `theoria::Choice<&'static str>: Default` is not satisfied
+ --> tests/ui/enum_variant_field_missing_default.rs:6:12
+  |
+6 |     Picked(Choice<&'static str>),
+  |            ^^^^^^^^^^^^^^^^^^^^ the trait `Default` is not implemented for `theoria::Choice<&'static str>`

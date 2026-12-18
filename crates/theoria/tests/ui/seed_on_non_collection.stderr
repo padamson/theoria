@@ -1,0 +1,15 @@
+error[E0277]: `seed = ...` is for an `Option` or a `Vec` arg, not `std::string::String`
+ --> tests/ui/seed_on_non_collection.rs:5:20
+  |
+5 | fn greeting(label: String) -> impl IntoView {
+  |                    ^^^^^^ not an `Option` or `Vec` of a StoryArg struct, enum, or pair
+  |
+  = help: the trait `theoria::__private::SeedArg` is not implemented for `std::string::String`
+
+error[E0277]: `seed = ...` is for an `Option` or a `Vec` arg, not `std::string::String`
+ --> tests/ui/seed_on_non_collection.rs:4:22
+  |
+4 | #[story(label(seed = "hi"))]
+  |                      ^^^^ not an `Option` or `Vec` of a StoryArg struct, enum, or pair
+  |
+  = help: the trait `theoria::__private::SeedArg` is not implemented for `std::string::String`

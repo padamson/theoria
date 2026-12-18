@@ -1,0 +1,20 @@
+error[E0277]: an `Option` or a `Vec` of `Tab` needs a seed for its fields
+  --> tests/ui/vec_struct_missing_seed.rs:10:20
+   |
+10 | fn code_tabs(tabs: Vec<Tab>) -> impl IntoView {
+   |                    ^^^ `Tab` has no seed
+   |
+help: the trait `theoria::__private::Seeded` is not implemented for `Tab`
+  --> tests/ui/vec_struct_missing_seed.rs:5:1
+   |
+ 5 | struct Tab {
+   | ^^^^^^^^^^
+   = note: give the type #[story_arg(seed = ...)], or pass `seed = ...` on the arg in #[story(...)]
+   = help: the following other types implement trait `theoria::__private::Seeded`:
+             &'static str
+             (A, B)
+             bool
+             f64
+             theoria::Bounded
+             theoria::Color
+   = note: required for `Vec<Tab>` to implement `theoria::__private::Plain`

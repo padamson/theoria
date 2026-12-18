@@ -1,0 +1,10 @@
+error[E0308]: mismatched types
+ --> tests/ui/copy_wrong_signature.rs:4:20
+  |
+4 | #[story_arg(copy = wrong_return)]
+  |                    ^^^^^^^^^^^^ expected `String`, found `&str`
+  |
+help: try using a conversion method
+  |
+4 | #[story_arg(copy = wrong_return.to_string())]
+  |                                ++++++++++++

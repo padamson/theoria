@@ -1,0 +1,35 @@
+error[E0277]: `i32` cannot be a #[story] arg
+ --> tests/ui/unsupported_arg_type.rs:5:40
+  |
+5 | fn swatch(label: Signal<String>, bold: i32) -> impl IntoView {
+  |                                        ^^^ no control for this type
+  |
+  = help: the trait `StoryArg` is not implemented for `i32`
+  = note: a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, an `Option` or a `Vec` of one with a seed, or a `Signal` of one (not an `RwSignal`)
+help: the trait `StoryArg` is implemented for `f64`
+ --> src/lib.rs
+  |
+  |         impl StoryArg for $ty {
+  |         ^^^^^^^^^^^^^^^^^^^^^
+...
+  | value_arg!(f64, init: f64, control: Num);
+  | ---------------------------------------- in this macro invocation
+  = note: this error originates in the macro `value_arg` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `i32` cannot be a #[story] arg
+ --> tests/ui/unsupported_arg_type.rs:5:34
+  |
+5 | fn swatch(label: Signal<String>, bold: i32) -> impl IntoView {
+  |                                  ^^^^ no control for this type
+  |
+  = help: the trait `StoryArg` is not implemented for `i32`
+  = note: a #[story] arg is a bool, f64, String, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, an `Option` or a `Vec` of one with a seed, or a `Signal` of one (not an `RwSignal`)
+help: the trait `StoryArg` is implemented for `f64`
+ --> src/lib.rs
+  |
+  |         impl StoryArg for $ty {
+  |         ^^^^^^^^^^^^^^^^^^^^^
+...
+  | value_arg!(f64, init: f64, control: Num);
+  | ---------------------------------------- in this macro invocation
+  = note: this error originates in the macro `value_arg` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -1,0 +1,17 @@
+error[E0277]: an `Option` or a `Vec` of `f64` has no control
+ --> tests/ui/vec_of_primitive_arg.rs:5:19
+  |
+5 | fn widths(widths: Vec<f64>) -> impl IntoView {
+  |                   ^^^ not a struct or enum that derives StoryArg, or a pair
+  |
+  = help: the trait `theoria::__private::Struct` is not implemented for `f64`
+  = note: an `Option` or a `Vec` arg or field holds a struct or enum that derives StoryArg, or a pair `(A, B)`
+help: the trait `theoria::__private::Struct` is implemented for `(A, B)`
+ --> src/lib.rs
+  |
+  | / impl<A, B> __private::Struct for (A, B)
+  | | where
+  | |     A: std::fmt::Debug + __private::Code,
+  | |     B: std::fmt::Debug + __private::Code,
+  | |_________________________________________^
+  = note: required for `Vec<f64>` to implement `StoryArg`

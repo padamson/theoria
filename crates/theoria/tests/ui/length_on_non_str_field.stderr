@@ -1,0 +1,16 @@
+error[E0277]: `#[story_arg(length(..))]` is for a `&'static str` field, not `f64`
+ --> tests/ui/length_on_non_str_field.rs:6:13
+  |
+3 | #[derive(Clone, Debug, StoryArg)]
+  |                        -------- `f64` doesn't satisfy the trait bound
+...
+6 |     radius: f64,
+  |             ^^^ not a `&'static str`
+  |
+  = help: the trait `theoria::__private::LengthField` is not implemented for `f64`
+  = note: a `Bounded` field is drawn as a number without the option
+help: the trait `theoria::__private::LengthField` is implemented for `&'static str`
+ --> src/lib.rs
+  |
+  |     impl LengthField for &'static str {
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

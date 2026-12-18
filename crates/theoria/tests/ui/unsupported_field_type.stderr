@@ -1,0 +1,39 @@
+error[E0277]: the trait bound `u32: theoria::__private::Code` is not satisfied
+ --> tests/ui/unsupported_field_type.rs:3:24
+  |
+3 | #[derive(Clone, Debug, StoryArg)]
+  |                        ^^^^^^^^ the trait `theoria::__private::Code` is not implemented for `u32`
+  |
+help: the trait `theoria::__private::Code` is implemented for `f64`
+ --> src/lib.rs
+  |
+  |         impl __private::Code for $ty {
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+  | value_arg!(f64, init: f64, control: Num);
+  | ---------------------------------------- in this macro invocation
+note: required by a bound in `theoria::__private::AsCode`
+ --> src/lib.rs
+  |
+  |     pub struct AsCode<'a, T: Code + ?Sized>(pub &'a T);
+  |                              ^^^^ required by this bound in `theoria::__private::AsCode`
+  = note: this error originates in the derive macro `StoryArg` which comes from the expansion of the macro `value_arg` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: a field of type `u32` has no control
+ --> tests/ui/unsupported_field_type.rs:6:14
+  |
+6 |     version: u32,
+  |              ^^^ no control for this field's type
+  |
+  = help: the trait `theoria::__private::Plain` is not implemented for `u32`
+  = note: a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, or an `Option` or a `Vec` of one with a seed; `#[story_arg(skip)]` keeps its value
+help: the trait `theoria::__private::Plain` is implemented for `f64`
+ --> src/lib.rs
+  |
+  |         impl __private::Plain for $ty {
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+  | value_arg!(f64, init: f64, control: Num);
+  | ---------------------------------------- in this macro invocation
+  = note: required for `u32` to implement `theoria::__private::Field`
+  = note: this error originates in the macro `value_arg` (in Nightly builds, run with -Z macro-backtrace for more info)

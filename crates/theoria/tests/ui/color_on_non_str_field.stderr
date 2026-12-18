@@ -1,0 +1,16 @@
+error[E0277]: `#[story_arg(color)]` is for a `&'static str` field, not `String`
+ --> tests/ui/color_on_non_str_field.rs:6:12
+  |
+3 | #[derive(Clone, Debug, StoryArg)]
+  |                        -------- `String` doesn't satisfy the trait bound
+...
+6 |     paper: String,
+  |            ^^^^^^ not a `&'static str`
+  |
+  = help: the trait `theoria::__private::ColorField` is not implemented for `String`
+  = note: a `Color` field is drawn as a color without the option
+help: the trait `theoria::__private::ColorField` is implemented for `&str`
+ --> src/lib.rs
+  |
+  |     impl ColorField for &'static str {
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

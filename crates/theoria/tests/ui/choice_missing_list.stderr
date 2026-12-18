@@ -1,0 +1,5 @@
+error[E0277]: the trait bound `theoria::Choice<&'static str>: std::default::Default` is not satisfied
+ --> tests/ui/choice_missing_list.rs:5:15
+  |
+5 | fn bar(build: Choice<&'static str>) -> impl IntoView {
+  |               ^^^^^^ the trait `std::default::Default` is not implemented for `theoria::Choice<&'static str>`

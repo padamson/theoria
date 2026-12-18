@@ -1,0 +1,15 @@
+error[E0277]: `fields = (...)` is for a pair `(A, B)`, or an `Option` or a `Vec` of one, not `std::string::String`
+ --> tests/ui/fields_on_non_pair.rs:5:20
+  |
+5 | fn greeting(label: String) -> impl IntoView {
+  |                    ^^^^^^ not a pair, `Option` of a pair, or `Vec` of pairs
+  |
+  = help: the trait `theoria::__private::PairArg` is not implemented for `std::string::String`
+help: the trait `theoria::__private::PairArg` is implemented for `(A, B)`
+ --> src/lib.rs
+  |
+  | / impl<A, B> __private::PairArg for (A, B)
+  | | where
+  | |     A: __private::Field + std::fmt::Debug + __private::Code + Clone,
+  | |     B: __private::Field + std::fmt::Debug + __private::Code + Clone,
+  | |____________________________________________________________________^

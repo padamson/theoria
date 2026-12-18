@@ -21,9 +21,11 @@ test_tool = "nextest"
 test_workspace = true
 
 # Scope slow tests with a nextest filterset instead. This keeps every
-# target in the run and drops only the tests you name, e.g. e2e and
-# browser suites that no mutant in a logic crate can fail:
-# additional_cargo_test_args = ["-E", "not test(/e2e|slow/)"]
+# target in the run and drops only the tests you name.
+# `ui` runs trybuild (nested cargo builds of 19 compile-fail fixtures); it
+# checks compile-time trait and macro diagnostics and runs in `nextest` and
+# `prek`, not per runtime mutant.
+additional_cargo_test_args = ["-E", "not binary(ui)"]
 
 # All three crates. A macro mutant that breaks the code theoria's own
 # `#[story]` tests compile is reported unviable, not caught: the workspace

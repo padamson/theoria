@@ -213,6 +213,12 @@ user-id = 33035 # Taiki Endo (taiki-e)
 start = "2020-10-05"
 end = "2027-11-15"
 
+[[trusted.glob]]
+criteria = "safe-to-run"
+user-id = 55123 # rust-lang-owner
+start = "2023-01-06"
+end = "2027-12-18"
+
 [[trusted.hashbrown]]
 criteria = "safe-to-deploy"
 user-id = 2915 # Amanieu d'Antras (Amanieu)
@@ -717,6 +723,12 @@ user-id = 130155 # Greg Johnston (gbj)
 start = "2024-04-28"
 end = "2027-11-28"
 
+[[trusted.target-tuple]]
+criteria = "safe-to-run"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2026-09-08"
+end = "2027-12-18"
+
 [[trusted.thiserror]]
 criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
@@ -782,6 +794,12 @@ criteria = "safe-to-deploy"
 user-id = 6743 # Ed Page (epage)
 start = "2025-07-08"
 end = "2027-11-15"
+
+[[trusted.trybuild]]
+criteria = "safe-to-run"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-05-06"
+end = "2027-12-18"
 
 [[trusted.unicase]]
 criteria = "safe-to-deploy"
