@@ -81,10 +81,13 @@ updates:
         exclude-patterns:
           - "actions/create-github-app-token"
 
-  # Hook revs in .pre-commit-config.yaml, cargo-lockpatrol's among them.
-  # cargo-lockpatrol's hook rev moves here and its monitor pin in the
-  # actions PR above, so they can sit a release apart for a while. The CI
-  # gate's comes with the rust-ci-workflows pin, which that PR also moves.
+  # Hook revs in .pre-commit-config.yaml: cargo-lockpatrol's and
+  # rust-ci-workflows' move here, their CI pins in the actions PR above, so
+  # they can sit a release apart for a while. Both are repos whose release
+  # tags only an admin can push (a `release tags` ruleset), so a new rev is
+  # a release their owner cut. Naming only those two keeps any third-party
+  # hook out of this group. The file checks are prek's `builtin` hooks,
+  # which have no rev and which Dependabot passes over.
   # Only default-days, as for github-actions.
   - package-ecosystem: "pre-commit"
     directory: "/"
@@ -99,4 +102,5 @@ updates:
     groups:
       hooks:
         patterns:
-          - "*"
+          - "https://github.com/padamson/cargo-lockpatrol"
+          - "https://github.com/padamson/rust-ci-workflows"

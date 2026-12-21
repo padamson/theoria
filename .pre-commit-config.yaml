@@ -5,8 +5,11 @@
 fail_fast: true
 
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+  # prek's own implementations of the pre-commit/pre-commit-hooks checks,
+  # built into the prek binary, so nothing is cloned and no third party's
+  # code runs on a commit. `builtin` is prek's, which this repo requires;
+  # plain pre-commit cannot read this block.
+  - repo: builtin
     hooks:
       - id: check-yaml
         name: Check YAML syntax
