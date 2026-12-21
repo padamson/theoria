@@ -235,6 +235,16 @@ fn a_color_controls_text_starts_at_the_color_as_written() {
     );
 }
 
+#[test]
+fn a_color_controls_text_field_turns_off_autocomplete() {
+    let dom = color_control("#243832");
+    assert_eq!(
+        dom.find("input[type=text]").attr("autocomplete"),
+        Some("off"),
+        "{dom}"
+    );
+}
+
 fn text_control() -> Dom {
     leptotes::dom(|| {
         view! {
@@ -249,6 +259,16 @@ fn text_control() -> Dom {
 fn a_text_control_starts_at_its_arg() {
     let dom = text_control();
     assert_eq!(dom.find("input").attr("value"), Some("Patio"), "{dom}");
+}
+
+#[test]
+fn a_text_control_turns_off_autocomplete() {
+    let dom = text_control();
+    assert_eq!(
+        dom.find("input[type=text]").attr("autocomplete"),
+        Some("off"),
+        "{dom}"
+    );
 }
 
 /// A panel of one box of six lines, starting at `start`.
@@ -290,6 +310,16 @@ fn a_lines_control_keeps_a_newline_its_text_starts_with() {
 fn a_textarea_is_named_for_its_arg() {
     let dom = lines_control("fn main() {\n}");
     assert_eq!(dom.attrs("textarea", "aria-label"), [Some("code")], "{dom}");
+}
+
+#[test]
+fn a_lines_control_turns_off_autocomplete() {
+    let dom = lines_control("fn main() {\n}");
+    assert_eq!(
+        dom.find("textarea").attr("autocomplete"),
+        Some("off"),
+        "{dom}"
+    );
 }
 
 fn choice_control(choice: Choice<&'static str>) -> Dom {

@@ -125,6 +125,7 @@ fn text_box(
         <input
             type="text"
             aria-label=name
+            autocomplete="off"
             placeholder=placeholder
             value=start
             prop:value=get
@@ -484,6 +485,7 @@ fn lines_box(name: &'static str, text: RwSignal<String>, rows: u16) -> impl Into
     view! {
         <textarea
             aria-label=name
+            autocomplete="off"
             rows=rows
             prop:value=move || text.get()
             on:input=move |ev| text.set(event_target_value(&ev))
