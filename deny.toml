@@ -32,6 +32,8 @@ unused-ignored-advisory = "deny"
 # an unmaintained transitive dependency went unreported and an ignore
 # written for one matched nothing.
 unmaintained = "all"
+# The same default hid an unsound transitive dependency.
+unsound = "all"
 ignore = [
     { id = "RUSTSEC-2024-0436", reason = "paste is archived; a proc-macro under leptos 0.8 (either_of, reactive_graph, tachys), compile time only; no leptos release drops it" },
 ]
