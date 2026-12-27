@@ -78,3 +78,7 @@ wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 #[cfg(target_arch = "wasm32")]
 #[path = "controls.browser.tests.rs"]
 mod controls_browser_tests;
+#[cfg(test)]
+#[cfg(target_arch = "wasm32")]
+#[path = "story_nav.browser.tests.rs"]
+mod story_nav_browser_tests;

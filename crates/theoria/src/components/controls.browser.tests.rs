@@ -2,6 +2,8 @@
 //! a click, typed text, a chosen option, or a blur.
 
 use leptos::prelude::*;
+use leptos::wasm_bindgen::JsValue;
+use leptos::web_sys::js_sys::Function;
 use leptotes::browser::{Page, mount};
 use wasm_bindgen_test::wasm_bindgen_test;
 
@@ -309,6 +311,15 @@ async fn clicking_the_picker_starts_it_at_the_swatchs_opaque_color() {
 async fn clicking_the_picker_starts_it_one_step_off_a_swatch_with_alpha() {
     let (page, value) = picker_clicked_on("rgb(36 56 50 / 0.8)").await;
     assert_eq!(value, "#243833", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn a_menu_opens_on_the_selected_option() {
+    let build = RwSignal::new(Choice::new(["dev", "0.13.0", "0.14.0"]).selected("0.13.0"));
+
+    let page = one("build", build).await;
+
+    assert_eq!(page.find("option:checked").text(), "0.13.0", "{page}");
 }
 
 #[wasm_bindgen_test]
@@ -710,4 +721,88 @@ async fn choosing_a_matching_variant_carries_text_into_its_box_and_the_stage() {
         "{page}"
     );
     assert_eq!(page.find(".stage").text(), "html:<b>hi</b>", "{page}");
+}
+
+/// The page's `navigator.clipboard` replaced until this is dropped.
+struct Clipboard;
+
+impl Clipboard {
+    /// Replaces it with `value`, a JavaScript expression.
+    fn replaced_with(value: &str) -> Self {
+        run(&format!(
+            "Object.defineProperty(navigator, 'clipboard', {{ configurable: true, value: {value} }})"
+        ));
+        Self
+    }
+
+    fn that_takes_writes() -> Self {
+        Self::replaced_with("{ writeText: () => Promise.resolve() }")
+    }
+
+    fn that_refuses_writes() -> Self {
+        Self::replaced_with(
+            "{ writeText: () => Promise.reject(new DOMException('refused', 'NotAllowedError')) }",
+        )
+    }
+
+    /// None, as on a page that is not a secure context.
+    fn missing() -> Self {
+        Self::replaced_with("undefined")
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        // The browser's own is on the prototype.
+        run("delete navigator.clipboard");
+    }
+}
+
+fn run(script: &str) {
+    Function::new_no_args(script)
+        .call0(&JsValue::NULL)
+        .expect("the script runs");
+}
+
+const COPY: &str = r#"button[aria-label="Copy card"]"#;
+
+#[wasm_bindgen_test]
+async fn copy_says_it_copied() {
+    let _clipboard = Clipboard::that_takes_writes();
+    let page = card_panel().await;
+
+    page.find(COPY).click().await;
+
+    assert_eq!(page.find(COPY).text(), "Copied", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn copy_the_browser_refuses_says_it_failed() {
+    let _clipboard = Clipboard::that_refuses_writes();
+    let page = card_panel().await;
+
+    page.find(COPY).click().await;
+
+    assert_eq!(page.find(COPY).text(), "Failed", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn copy_on_a_page_with_no_clipboard_says_it_failed() {
+    let _clipboard = Clipboard::missing();
+    let page = card_panel().await;
+
+    page.find(COPY).click().await;
+
+    assert_eq!(page.find(COPY).text(), "Failed", "{page}");
+}
+
+#[wasm_bindgen_test]
+async fn what_copy_did_is_told_to_a_screen_reader() {
+    let _clipboard = Clipboard::that_refuses_writes();
+    let page = card_panel().await;
+
+    page.find(COPY).click().await;
+
+    let told = page.find(r#"[aria-label="card"] > .control-code [role=status]"#);
+    assert_eq!(told.text(), "Failed", "{page}");
 }

@@ -114,8 +114,10 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   Firefox, with the `tests/panic_*.rs` binaries: a panic caught in wasm leaves the thread
   panicking, where the hook cannot change, so each panic gets a page of its own. A
   session needs its sandbox exclusion to run it. What stays in
-  theoria-e2e: layout, the console and the clipboard, choosing another
-  story, and typing key by key or pressing Enter, since `type_text`
+  theoria-e2e: layout, the console, what Copy writes to the real clipboard
+  (the lane replaces `navigator.clipboard` to test what Copy says), the
+  gallery's URL and reloads, a click with a modifier key, which leptotes
+  cannot fire, and typing key by key or pressing Enter, since `type_text`
   replaces the value at once and `press` has no default action.
 - **Macro:** what `#[story]` accepts is tested through the `Story` it
   builds: use `#[story]` on a function in `lib.rs`'s `story_macro_tests`

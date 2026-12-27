@@ -81,8 +81,8 @@ exclude_re = [
     'components/controls.rs:.*replace show with \(\)',
     # Writing the clipboard runs only in the Copy button's `on:click`, and is
     # a no-op without `csr`, so no native test reaches anything in `copy`.
-    # theoria-e2e reads the clipboard after a click and checks what Copy says
-    # with the clipboard there, refusing, and missing.
+    # theoria-e2e reads the clipboard after a click, and the browser lane
+    # checks what Copy says with the clipboard there, refusing, and missing.
     'components/controls.rs:.*(replace copy with \(\)|in copy)$',
     'components/gallery.rs:.*replace (show_in_url|replace_url|save) with \(\)',
     'components/gallery.rs:.*replace storage -> ',

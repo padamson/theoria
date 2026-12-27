@@ -891,22 +891,6 @@ async fn a_control_sits_under_its_args_name_and_type() -> Result<()> {
 
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
-async fn a_choice_control_starts_at_the_storys_selected_option() -> Result<()> {
-    with_gallery(async |page: &Page| {
-        select(page, "Knobs · choice").await?;
-
-        expect(page.locator(".theoria-panel select option:checked"))
-            .to_have_text("0.13.0")
-            .await
-            .context("the menu shows the story's selected option")?;
-
-        Ok(())
-    })
-    .await
-}
-
-#[tokio::test]
-#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn a_choice_control_shows_the_next_storys_selection() -> Result<()> {
     with_gallery(async |page: &Page| {
         select(page, "Knobs · choice").await?;
@@ -1194,77 +1178,6 @@ async fn copy_the_browser_refuses_throws_nothing() -> Result<()> {
     let thrown = errors_from_a_copy_with(REFUSING_CLIPBOARD).await?;
     assert_eq!(thrown, Vec::<String>::new());
     Ok(())
-}
-
-/// What the card's Copy button tells a screen reader it did.
-fn copy_status(page: &Page) -> Locator {
-    card(page).locator("> .control-code [role=status]")
-}
-
-/// Clicks the card's Copy button with `clipboard` and waits for its label
-/// to read `said`.
-async fn copy_with_says(clipboard: &str, said: &str) -> Result<()> {
-    with_a_clipboard(clipboard, async |page: &Page| {
-        copy_card(page)
-            .click(None)
-            .await
-            .context("click the card's Copy button")?;
-        expect(copy_card(page))
-            .to_have_text(said)
-            .await
-            .with_context(|| format!("Copy reads {said:?}"))
-    })
-    .await
-}
-
-#[tokio::test]
-#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
-async fn copy_says_it_copied() -> Result<()> {
-    with_gallery(async |page: &Page| {
-        page.context()?
-            .grant_permissions(&["clipboard-write"], None)
-            .await
-            .context("let the page write the clipboard")?;
-        select(page, "Knobs · struct").await?;
-        copy_card(page)
-            .click(None)
-            .await
-            .context("click the card's Copy button")?;
-
-        expect(copy_card(page))
-            .to_have_text("Copied")
-            .await
-            .context("Copy reads Copied")
-    })
-    .await
-}
-
-#[tokio::test]
-#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
-async fn what_copy_did_is_told_to_a_screen_reader() -> Result<()> {
-    with_a_clipboard(REFUSING_CLIPBOARD, async |page: &Page| {
-        copy_card(page)
-            .click(None)
-            .await
-            .context("click the card's Copy button")?;
-        expect(copy_status(page))
-            .to_have_text("Failed")
-            .await
-            .context("the status region says Failed")
-    })
-    .await
-}
-
-#[tokio::test]
-#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
-async fn copy_on_a_page_with_no_clipboard_says_it_failed() -> Result<()> {
-    copy_with_says(NO_CLIPBOARD, "Failed").await
-}
-
-#[tokio::test]
-#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
-async fn copy_the_browser_refuses_says_it_failed() -> Result<()> {
-    copy_with_says(REFUSING_CLIPBOARD, "Failed").await
 }
 
 #[tokio::test]
