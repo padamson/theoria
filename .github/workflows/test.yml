@@ -165,9 +165,10 @@ jobs:
     # The Ubuntu image ships Chrome with a matching chromedriver
     # ($CHROMEWEBDRIVER), and Firefox; the macOS image ships Safari and its
     # safaridriver. scripts/browser-tests.sh fetches the rest: the
-    # wasm-bindgen runner Cargo.lock records, so a Dependabot bump moves it
-    # too, and the geckodriver it pins. Safari is here because activation and
-    # focus are where the engines differ.
+    # wasm-bindgen runner Cargo.lock records and the geckodriver it pins,
+    # both checked against hashes in the script. A Dependabot bump of
+    # wasm-bindgen fails here until its hashes are added. Safari is here
+    # because activation and focus are where the engines differ.
     strategy:
       fail-fast: false
       matrix:

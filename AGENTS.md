@@ -75,6 +75,15 @@ A session runs the script as the whole of its own Bash call, which the
 sandbox's `./scripts/browser-tests.sh *` exclusion covers. Sandboxed,
 chromedriver cannot create its temporary directories.
 
+The script checks the wasm-bindgen runner and geckodriver against SHA-256s
+it records, and stops at a wasm-bindgen version it has none for. A bump in
+`Cargo.lock` needs the new release's digests added to it, for the four
+triples it names:
+
+```bash
+curl -fsSL https://api.github.com/repos/wasm-bindgen/wasm-bindgen/releases/tags/<version> | jq -r '.assets[] | "\(.digest | ltrimstr("sha256:")) \(.name)"'
+```
+
 `serve` rebuilds on any change under the stories crate's `src/`, which the
 generated `Trunk.toml` watches (theoria's own, for `theoria-e2e.toml`), and
 under the paths the config's `stylesheets` and `copy-dirs` name. A change to the
