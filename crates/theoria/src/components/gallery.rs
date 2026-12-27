@@ -28,6 +28,64 @@ const SELECTED_KEY: &str = "theoria:selected-story";
 /// ahead of the page's stylesheets, so that any rule of the site's for the
 /// page wins, in a layer or not. A page that mounts the gallery another way
 /// declares it there itself: `<style>@layer theoria;</style>`.
+///
+/// # Selectors for browser tests
+///
+/// A browser test of a built gallery can rely on these selectors. They stay
+/// the same in every patch release of a minor version, so in all of 0.1.x.
+/// Any other class or element in the gallery can change in any release.
+///
+/// | Selector | What it finds |
+/// |---|---|
+/// | `.theoria-nav` | The sidebar |
+/// | `.theoria-nav a` | The link to each story, whose `href` is its URL (`?story=<name>`) |
+/// | `.theoria-nav [aria-current=page]` | The link to the selected story |
+/// | `.theoria-stage` | The stage, around what the story draws |
+/// | `.theoria-controls` | The controls, in the panel of a story with args |
+/// | `.theoria-controls [aria-label="<name>"]` | The control of the arg or field the panel shows as `<name>` |
+/// | `.theoria-controls [role=group][aria-label="<name>"]` | The group of a struct, enum, or list arg, around its fields' controls |
+///
+/// A name can match more than one element, so name the element too. A slider
+/// (`input[type=range]`) shares its name with its number box
+/// (`input[type=number]`), a swatch (`input[type=color]`) with its text
+/// (`input[type=text]`), and a group with an enum's menu (`select`) or an
+/// `Option`'s switch (`input[type=checkbox]`). Fields of two groups can share
+/// a name, so look for a field inside its group.
+///
+/// ```
+/// use leptos::prelude::*;
+/// use theoria::{Bounded, Gallery, StoryArg, story};
+///
+/// #[derive(Clone, Debug, StoryArg)]
+/// struct Theme {
+///     #[story_arg(color)]
+///     ink: &'static str,
+/// }
+///
+/// #[story(
+///     name = "Cards/Card",
+///     radius = Bounded::new(4.0).min(0.0).max(8.0),
+///     theme = Theme { ink: "#123456" },
+/// )]
+/// fn card(radius: Bounded, theme: Theme) -> impl IntoView {
+///     view! { <p>{format!("{} {}", radius.value(), theme.ink)}</p> }
+/// }
+///
+/// let page = leptotes::dom(|| view! { <Gallery stories=vec![card()] /> });
+///
+/// assert_eq!(page.find(".theoria-nav a").attr("href"), Some("?story=Cards/Card"));
+/// assert_eq!(page.find(".theoria-nav [aria-current=page]").text(), "Card");
+/// assert_eq!(page.find(".theoria-stage").text(), "4 #123456");
+/// assert_eq!(
+///     page.attrs(r#".theoria-controls [aria-label="radius"]"#, "type"),
+///     [Some("number"), Some("range")]
+/// );
+/// assert_eq!(
+///     page.find(r#".theoria-controls [role=group][aria-label="theme"]"#)
+///         .attrs(r#"[aria-label="ink"]"#, "type"),
+///     [Some("color"), Some("text")]
+/// );
+/// ```
 #[component]
 pub fn Gallery(stories: Vec<Story>) -> impl IntoView {
     let names: Vec<&'static str> = stories.iter().map(|s| s.name).collect();

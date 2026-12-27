@@ -341,6 +341,23 @@
   which another story in a different group may share. The gallery reads a
   `/` written as `%2F` too; to compare an `href` or the address with what
   the gallery writes, add `.replace("%2F", "/")`.
+- A browser test uses only these selectors for the gallery itself. They
+  stay the same in every patch release of a minor version (all of 0.1.x),
+  and any other class or element of the gallery can change in any release:
+  - `.theoria-nav`: the sidebar. `.theoria-nav a` is the link to each
+    story, and `.theoria-nav [aria-current=page]` the selected story's.
+  - `.theoria-stage`: the stage, around what the story draws. Scope every
+    query for the component to it.
+  - `.theoria-controls`: the controls, absent for a story with no args.
+    `.theoria-controls [aria-label="<name>"]` is the control of the arg or
+    field the panel shows as `<name>`. Name the element too, since a name
+    can match several: a slider (`input[type=range]`) and its number box
+    (`number`), a swatch (`color`) and its text (`text`), and a group and
+    its enum's menu (`select`) or its `Option`'s switch (`checkbox`).
+  - `.theoria-controls [role=group][aria-label="<name>"]`: the group of a
+    struct, enum, or list arg. Look for a field inside its group, since
+    fields of two groups can share a name. A list's items are groups named
+    by their place (`tabs[0]`).
 - `theoria serve [--port 8081]`, `theoria build`, `theoria generate`, each
   with `--config <file>` (default `theoria.toml`). A config change needs a
   re-run of `serve`.

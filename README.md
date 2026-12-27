@@ -176,6 +176,13 @@ last. A browser test opens a story the same way, building the query with
 too, so that alone opens the story, and `.replace("%2F", "/")` after it
 gives the exact `href` and address the gallery writes.
 
+A browser test finds its way around the gallery by `.theoria-nav` (the
+sidebar), `.theoria-stage` (what the story draws), and `.theoria-controls`,
+where each control's `aria-label` is the name the panel shows for it. These
+stay the same throughout 0.1.x, and the gallery's other classes may not.
+[`Gallery`](crates/theoria/src/components/gallery.rs)'s docs have the full
+list.
+
 A package of its own, rather than an example in your components' crate,
 builds none of your components natively just to start the CLI, and keeps
 the CLI out of their test builds.
