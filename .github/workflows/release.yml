@@ -19,18 +19,39 @@ permissions:
   contents: read
 
 jobs:
-  # Each publishable crate against its latest crates.io release: a breaking
-  # change under a version that does not allow one fails here, before
-  # anything is built or published. On 0.x a minor bump (0.1 to 0.2)
-  # allows one.
-  semver-checks:
-    name: Semver Compatibility
+  # The hand-written version numbers, checked before anything else runs. A
+  # mistake here fails the release in under a minute, instead of after the
+  # tests have run on every platform.
+  release-refs:
+    name: Release references
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     outputs:
       binary: ${{ steps.binary.outputs.name }}
+    # Nothing here talks to the remote, so the checkout keeps no token in
+    # `.git/config` for the sibling-reqs action to find.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The binary the build jobs archive: the first binary target of a
+      # publishable crate, or empty for a library crate, which releases
+      # with no archives. Read once here, where jq is known to be on the
+      # runner.
+      #
+      # First after the checkout, ahead of every other action step: an
+      # action can write `$GITHUB_ENV` or `$GITHUB_PATH` and change what any
+      # later step runs, and this step's output names what the release
+      # builds and attests. Add new `uses:` steps below it.
+      - name: Find the binary to archive
+        id: binary
+        run: |
+          set -euo pipefail
+          name=$(cargo metadata --no-deps --format-version 1 \
+                   | jq -r '[.packages[] | select(.publish != []) | .targets[] | select(.kind | index("bin")) | .name] | first // empty')
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "binary to archive: ${name:-none (library crate)}"
 
       # A tag whose version no publishable crate carries is a release whose
       # Cargo.toml bump was forgotten. Without this, the publish step would
@@ -46,18 +67,43 @@ jobs:
             exit 1
           fi
 
-      # The binary the build jobs archive: the first binary target of a
-      # publishable crate, or empty for a library crate, which releases
-      # with no archives. Read once here, where jq is known to be on the
-      # runner.
-      - name: Find the binary to archive
-        id: binary
-        run: |
-          set -euo pipefail
-          name=$(cargo metadata --no-deps --format-version 1 \
-                   | jq -r '[.packages[] | select(.publish != []) | .targets[] | select(.kind | index("bin")) | .name] | first // empty')
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "binary to archive: ${name:-none (library crate)}"
+      # The `release` job reads the version's section with parse-changelog,
+      # but it runs after the publish, so a section it cannot read (missing,
+      # duplicated, or under the wrong heading) would put the crate on
+      # crates.io with no GitHub Release. The same parser runs here first.
+      #
+      # Every install-action step sets `fallback: none`. The default,
+      # `cargo-binstall`, checks no checksum, and it quietly installs a
+      # tool missing from the action's manifest instead of failing. If a
+      # step fails as "not supported", install that tool with `cargo
+      # install --locked` (and `--force` after a cache step that restores
+      # `~/.cargo/bin`) rather than delete the line.
+      - name: Install parse-changelog
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: parse-changelog
+          fallback: none
+
+      - name: Check the CHANGELOG has the version's section
+        run: parse-changelog CHANGELOG.md "${GITHUB_REF_NAME#v}" > /dev/null
+
+      # Each publishable crate must require each workspace sibling at that
+      # sibling's full current version. The script, in rust-ci-workflows,
+      # says why, and why every publishable crate is checked and not only
+      # those at the tag's version. The prek hook and `test.yml` run it on
+      # every commit, so this run on the tag is the backstop.
+      - uses: padamson/rust-ci-workflows/actions/sibling-reqs@89ca2bda276c0afac57ae84c5354eb3e981c95e8 # v0.5.0
+
+  # Each publishable crate against its latest crates.io release: a breaking
+  # change under a version that does not allow one fails here, before
+  # anything is published. On 0.x a minor bump (0.1 to 0.2) allows one.
+  semver-checks:
+    name: Semver Compatibility
+    needs: [release-refs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -84,6 +130,15 @@ jobs:
       # with no semver check at all. The loop reads the crate list on stdin,
       # so the check (or a git fetch it starts) is kept off it, or it could
       # swallow the crates after the first.
+      #
+      # Both crates.io probes in this file use the same curl flags; change
+      # them together. `--retry` alone does not retry a refused or reset
+      # connection or a failed DNS lookup, so `--retry-all-errors` does; a
+      # 404 is not a curl error without `-f`, so it is answered once.
+      # `--max-time` ends each stalled attempt at 30 seconds instead of
+      # letting it wait out the job. A connection that still fails prints
+      # `000`, and `|| true` lets it reach the `*)` arm and its error line
+      # instead of `set -e` ending the step with a bare exit code.
       - name: Check semver compatibility
         env:
           USER_AGENT: ${{ github.repository }} release workflow (https://github.com/${{ github.repository }})
@@ -95,8 +150,8 @@ jobs:
             | while read -r crate; do echo "$crate has no library target; nothing to semver-check"; done
           jq -r ".packages[] | select(.publish != []) | select($has_lib) | .name" <<< "$metadata" > "$RUNNER_TEMP/crates"
           while read -r crate; do
-            status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 \
-                       -A "$USER_AGENT" "https://crates.io/api/v1/crates/$crate")
+            status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors \
+                       --max-time 30 -A "$USER_AGENT" "https://crates.io/api/v1/crates/$crate" || true)
             case "$status" in
               200) cargo semver-checks check-release -p "$crate" </dev/null ;;
               404) echo "$crate is not on crates.io yet; nothing to compare against" ;;
@@ -106,7 +161,7 @@ jobs:
 
   build-release:
     name: Build ${{ matrix.target }}
-    needs: [semver-checks]
+    needs: [release-refs]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     # No `contents: write`: the release job alone creates the release.
@@ -115,7 +170,7 @@ jobs:
       id-token: write       # provenance attestation
       attestations: write
     env:
-      BINARY: ${{ needs.semver-checks.outputs.binary }}
+      BINARY: ${{ needs.release-refs.outputs.binary }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,17 +252,17 @@ jobs:
   # cargo deny and cargo vet on the tagged commit, at the pin and with the
   # inputs security.yml uses; nothing publishes unless they pass. They read
   # advisories and imported audits when this job runs, so a re-run reads
-  # them again. Runs beside the build matrix.
+  # them again.
   supply-chain-gates:
     name: Supply-chain gates
-    needs: [semver-checks]
+    needs: [release-refs]
     uses: padamson/rust-ci-workflows/.github/workflows/supply-chain.yml@07d9be408f21f565a66488d6931b1a39b3f872e0 # v0.2.0
     with:
       deny-manifests: crates/theoria-e2e
 
   publish-crates:
     name: Publish to crates.io
-    needs: [build-release, supply-chain-gates]
+    needs: [semver-checks, build-release, supply-chain-gates]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Only release tags can deploy here, and the crates.io publisher names
@@ -243,9 +298,10 @@ jobs:
       # publisher can only be added to a crate that exists, so the first
       # tag finds its version already there. That case and a rerun are
       # skipped with a line saying so, but only on a 200; a 404 publishes
-      # and any other answer fails the job. The tag check in semver-checks
-      # is what keeps a forgotten version bump from landing here as a skip. Each crate is checked at its
-      # own version. cargo resolves each crate's dependencies from
+      # and any other answer fails the job. The tag check in release-refs
+      # is what keeps a forgotten version bump from landing here as a skip.
+      # Each crate is checked at its own version, with the probe described
+      # at the semver check. cargo resolves each crate's dependencies from
       # crates.io, so theoria-macros goes before theoria, which depends on
       # it; theoria-cli depends on neither and goes last, so the binary
       # never ships ahead of the library it generates galleries for. A
@@ -263,8 +319,8 @@ jobs:
             echo "$crate $version"
           done > "$RUNNER_TEMP/crates"
           while read -r crate version; do
-            status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 \
-                       -A "$USER_AGENT" "https://crates.io/api/v1/crates/$crate/$version")
+            status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors \
+                       --max-time 30 -A "$USER_AGENT" "https://crates.io/api/v1/crates/$crate/$version" || true)
             case "$status" in
               200) echo "$crate $version is already on crates.io; skipping it" ;;
               404) cargo publish --locked -p "$crate" ;;
@@ -280,13 +336,13 @@ jobs:
   # could not be retried under the same version.
   release:
     name: Create the GitHub Release
-    needs: [semver-checks, publish-crates]
+    needs: [release-refs, publish-crates]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write       # create the GitHub Release and attach files
     env:
-      BINARY: ${{ needs.semver-checks.outputs.binary }}
+      BINARY: ${{ needs.release-refs.outputs.binary }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

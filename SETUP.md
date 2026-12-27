@@ -423,9 +423,9 @@ Decide now:
   echo '!/.claude/skills/<name>' >> .gitignore
   ```
 
-- [ ] **Don't ship one.** Delete `skills/`,
-  `scripts/check-skill-version-bumped.sh`, the `skill-version-bumped`
-  hook in `.pre-commit-config.yaml`, the `skill-version` job in
+- [ ] **Don't ship one.** Delete `skills/`, the `skill-version-bumped`
+  hook in `.pre-commit-config.yaml` (keep its `rust-ci-workflows` entry,
+  which also runs `sibling-reqs`), the `skill-version` job in
   `test.yml`, and the "Agent skill" block in `README.md`, then rerun
   `./scripts/github-settings.sh --apply` to drop `Skill version guard`
   from the required checks.
@@ -494,7 +494,14 @@ a proc-macro crate, a separate binary), not before.
    and its own `audit-as-crates-io = false` policy. A `v*` tag releases
    every publishable crate whose version is not yet on crates.io; the
    tag's version has to match at least one of them, and it names the
-   archives and picks the CHANGELOG section for the release notes. A crate new to the workspace is published by hand once,
+   archives and picks the CHANGELOG section for the release notes. Every
+   publishable crate, including one the tag does not release, must
+   require its workspace siblings at their full current versions
+   (`version = "0.4.1"`, not `"0.4"`). rust-ci-workflows' `sibling-reqs`
+   checks that from a pre-commit hook and the `Lint` job, so the commit
+   that bumps a crate and leaves a dependent's line alone fails, and
+   again on the tag, where a stale line fails the release before it
+   builds. A crate new to the workspace is published by hand once,
    like the first, before its trusted publisher can exist.
 5. Run `cargo nextest run --workspace`, `cargo clippy --all-targets
    --all-features -- -D warnings`, `cargo deny --workspace check bans
