@@ -112,8 +112,8 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   `wasm_bindgen_test_configure!(run_in_browser)` once for every browser
   module. `scripts/browser-tests.sh -p theoria --tests --features csr` runs them in Chrome and
   Firefox, with the `tests/panic_*.rs` binaries: a panic caught in wasm leaves the thread
-  panicking, where the hook cannot change, so each panic gets a page of its own. A
-  session needs its sandbox exclusion to run it. What stays in
+  panicking, where the hook cannot change, so each panic gets a page of its own. It
+  runs from a plain terminal, since no browser starts in a session's sandbox. What stays in
   theoria-e2e: layout, the console, what Copy writes to the real clipboard
   (the lane replaces `navigator.clipboard` to test what Copy says), the
   gallery's URL and reloads, a click with a modifier key, which leptotes
@@ -167,12 +167,11 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   browser: it reads the `Cargo.lock` cargo left beside the built gallery
   and fails if it has a package the workspace's lockfile does not record,
   other than the harness itself.
-  Every test is `#[ignore]`d, since it needs the gallery. In a Claude Code
-  session, run it with `cargo nextest run --manifest-path
+  Every test is `#[ignore]`d, since it needs the gallery. Run it from a
+  plain terminal with `cargo nextest run --manifest-path
   crates/theoria-e2e/Cargo.toml --config-file .config/nextest.toml
-  --run-ignored all` as its own Bash call, which the sandbox's `cargo
-  nextest run *` exclusion covers; under `cargo test` the sandbox stops
-  Chromium at launch.
+  --run-ignored all`, since a Claude Code session's sandbox stops Chromium
+  at launch.
 
 Mutation testing covers all three crates. The excluded mutants are
 reachable only end to end: `main`, `trunk`, and the `story` adapter; the

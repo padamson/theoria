@@ -8,7 +8,6 @@ After creating a repo from this template, complete these steps.
 - [x] Dependabot: weekly cargo and GitHub Actions updates, auto-merged behind the required checks
 - [x] Pre-commit hooks via prek
 - [x] cargo-deny configuration (the one advisory ignore list)
-- [x] Tracked Claude Code sandbox settings (`.claude/settings.json`)
 - [x] An agent skill scaffold under `skills/` (hidden from installers until you ship it), with its version guard
 - [x] CHANGELOG scaffold
 - [x] CLAUDE.md with development commands
