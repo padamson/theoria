@@ -18,8 +18,10 @@
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use axum::Router;
 use playwright_rs::protocol::click::KeyboardModifier;
 use playwright_rs::protocol::{
@@ -106,8 +108,8 @@ fn story_query(name: &str) -> String {
 }
 
 /// Run `body` on a new page, with no URL opened yet, beside the built
-/// gallery's address. Fails when the gallery is not built, and closes the
-/// browser whether or not `body` passed.
+/// gallery's address. Fails when the gallery is not built, says how the page
+/// loaded when `body` fails, and closes the browser either way.
 async fn with_site(body: impl AsyncFnOnce(&Page, &Site) -> Result<()>) -> Result<()> {
     let dist = dist_dir();
     ensure!(
@@ -124,11 +126,98 @@ async fn with_site(body: impl AsyncFnOnce(&Page, &Site) -> Result<()>) -> Result
     let browser = pw.chromium().launch().await.context("launch chromium")?;
     let result = async {
         let page = browser.new_page().await.context("new page")?;
-        body(&page, &site).await
+        let loading = Loading::of(&page).await?;
+        match body(&page, &site).await {
+            Ok(()) => Ok(()),
+            Err(error) => Err(anyhow!("{error:?}\n\n{}", loading.report(&page).await)),
+        }
     }
     .await;
     let closed = browser.close().await.context("close browser");
     result.and(closed)
+}
+
+/// What a page requested, logged, and threw, each with when it happened.
+#[derive(Clone)]
+struct Loading {
+    began: Instant,
+    events: Arc<Mutex<Vec<String>>>,
+}
+
+impl Loading {
+    /// Everything `page` does from now on.
+    async fn of(page: &Page) -> Result<Self> {
+        let loading = Self {
+            began: Instant::now(),
+            events: Arc::default(),
+        };
+        let log = loading.clone();
+        page.on_request(move |request| {
+            log.note(format!("requested {}", request.url()));
+            async { Ok(()) }
+        })
+        .await?;
+        let log = loading.clone();
+        page.on_response(move |response| {
+            log.note(format!("answered {} {}", response.status(), response.url()));
+            async { Ok(()) }
+        })
+        .await?;
+        let log = loading.clone();
+        page.on_request_finished(move |request| {
+            log.note(format!("received {}", request.url()));
+            async { Ok(()) }
+        })
+        .await?;
+        let log = loading.clone();
+        page.on_request_failed(move |request| {
+            let why = request.failure().unwrap_or_default();
+            log.note(format!("failed {} {why}", request.url()));
+            async { Ok(()) }
+        })
+        .await?;
+        let log = loading.clone();
+        page.on_console(move |message| {
+            log.note(format!("console {}: {}", message.type_(), message.text()));
+            async { Ok(()) }
+        })
+        .await?;
+        let log = loading.clone();
+        page.on_pageerror(move |message| {
+            log.note(format!("threw {message}"));
+            async { Ok(()) }
+        })
+        .await?;
+        let log = loading.clone();
+        page.on_crash(move || {
+            log.note("crashed".to_string());
+            async { Ok(()) }
+        })
+        .await?;
+        Ok(loading)
+    }
+
+    fn note(&self, event: String) {
+        let at = self.began.elapsed().as_millis();
+        self.events.lock().unwrap().push(format!("{at}ms {event}"));
+    }
+
+    /// The events so far, and the page as it is now. Trunk's script sets
+    /// `wasmBindings` once the wasm has compiled and run.
+    async fn report(&self, page: &Page) -> String {
+        let state = page.evaluate::<String>(
+            "() => `document ${document.readyState}, ${document.visibilityState}; wasm started: ${'wasmBindings' in window}; galleries drawn: ${document.querySelectorAll('.theoria').length}`",
+            (),
+        );
+        let state = match tokio::time::timeout(Duration::from_secs(5), state).await {
+            Ok(Ok(state)) => state,
+            Ok(Err(error)) => format!("cannot be read: {error}"),
+            Err(_) => "does not answer within 5s".to_string(),
+        };
+        let at = self.began.elapsed().as_millis();
+        let events = self.events.lock().unwrap().join("\n  ");
+        format!("The page at {at}ms: {state}\n  {events}")
+    }
 }
 
 /// Run `body` on a page showing the built gallery at its bare URL.
@@ -525,6 +614,39 @@ async fn a_site_reset_in_a_layer_leaves_each_markdown_block_its_look() -> Result
     .await
 }
 
+/// A gallery that never appears is otherwise only a timeout on whatever the
+/// test looked for first.
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_failure_on_a_gallery_that_never_starts_names_the_file_it_lacks() -> Result<()> {
+    let failed = with_site(async |page: &Page, site: &Site| {
+        page.route("**/*.wasm", |route| async move { route.abort(None).await })
+            .await
+            .context("block the gallery's wasm")?;
+        open(page, &site.bare()).await?;
+        expect(page.locator(".theoria"))
+            .with_timeout(Duration::from_secs(1))
+            .to_be_visible()
+            .await
+            .context("the gallery is drawn")
+    })
+    .await;
+
+    let error = failed.expect_err("a gallery with no wasm is not drawn");
+    let report = error.to_string();
+    ensure!(
+        report
+            .lines()
+            .any(|line| line.contains("ms failed ") && line.contains(".wasm")),
+        "no line names the blocked file:\n{report}"
+    );
+    ensure!(
+        report.contains("wasm started: false"),
+        "the report does not say the wasm never started:\n{report}"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 #[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
 async fn every_story_opens_by_its_url_and_renders() -> Result<()> {
@@ -776,7 +898,7 @@ async fn the_error_a_panic_logs(page: &Page) -> Result<String> {
         .await
         .context("click the story's button")?;
 
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(5), async {
         while let Some(logged) = console.recv().await {
             if logged.kind == "error" && logged.text.starts_with("panicked at ") {
                 return Some(logged.text);
