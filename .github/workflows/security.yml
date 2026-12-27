@@ -40,7 +40,7 @@ jobs:
   # vet. crates/theoria-e2e is excluded from the workspace and keeps its own
   # lockfile, so deny checks it separately; vet covers the workspace only.
   supply-chain:
-    uses: padamson/rust-ci-workflows/.github/workflows/supply-chain.yml@07d9be408f21f565a66488d6931b1a39b3f872e0 # v0.2.0
+    uses: padamson/rust-ci-workflows/.github/workflows/supply-chain.yml@89ca2bda276c0afac57ae84c5354eb3e981c95e8 # v0.5.0
     with:
       deny-manifests: crates/theoria-e2e
 
@@ -49,7 +49,7 @@ jobs:
   # the version (SETUP.md, "Branch protection"). It builds the tree, so a
   # stub the `mutation` call's `setup` needs goes in a `setup` here too.
   semver-preview:
-    uses: padamson/rust-ci-workflows/.github/workflows/semver-preview.yml@07d9be408f21f565a66488d6931b1a39b3f872e0 # v0.2.0
+    uses: padamson/rust-ci-workflows/.github/workflows/semver-preview.yml@89ca2bda276c0afac57ae84c5354eb3e981c95e8 # v0.5.0
 
   # The per-diff run on push and pull request, the full sweep on dispatch.
   # The full sweep outgrows a job's timeout, so the schedule skips it. CI
@@ -57,4 +57,4 @@ jobs:
   # setup:` here.
   mutation:
     if: github.event_name != 'schedule'
-    uses: padamson/rust-ci-workflows/.github/workflows/mutation.yml@07d9be408f21f565a66488d6931b1a39b3f872e0 # v0.2.0
+    uses: padamson/rust-ci-workflows/.github/workflows/mutation.yml@89ca2bda276c0afac57ae84c5354eb3e981c95e8 # v0.5.0
