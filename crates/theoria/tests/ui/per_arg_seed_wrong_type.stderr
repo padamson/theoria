@@ -9,5 +9,12 @@ error[E0308]: mismatched types
 note: associated function defined here
   --> src/lib.rs
    |
+   |     pub trait SeedArg: Signalable {
+...
    |         fn arg_with_seed(
    |            ^^^^^^^^^^^^^
+note: associated function provided through this `impl`
+  --> src/lib.rs
+   |
+   | impl<T: __private::Struct + __private::Plain> __private::SeedArg for Vec<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
