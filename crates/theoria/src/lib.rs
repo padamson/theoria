@@ -958,6 +958,29 @@ pub mod __private {
 
     use super::{Arg, ArgControl, Bounded, Color};
 
+    /// Logs panics to the browser console from the first story on, ahead of
+    /// the hook the page already has, since every story is built before
+    /// `Stories::mount` runs. `#[story]` calls it ahead of the args, whose
+    /// values can panic.
+    pub fn log_panics() {
+        // Only on wasm, as in `Stories::mount`.
+        #[cfg(all(feature = "csr", target_arch = "wasm32"))]
+        {
+            static LOGGING: std::sync::Once = std::sync::Once::new();
+            // A panic JavaScript caught leaves the thread panicking, where
+            // changing the hook panics.
+            if !std::thread::panicking() {
+                LOGGING.call_once(|| {
+                    let earlier = std::panic::take_hook();
+                    std::panic::set_hook(Box::new(move |info| {
+                        super::log_to_console(info);
+                        earlier(info);
+                    }));
+                });
+            }
+        }
+    }
+
     pub trait Sealed {}
 
     /// A story arg that is its own value, which is what a `Signal` arg holds.
@@ -2050,6 +2073,7 @@ impl Story {
         F: Fn() -> V + Send + Sync + 'static,
         V: IntoView + 'static,
     {
+        __private::log_panics();
         Self {
             name,
             body: Box::new(move || view_fn().into_any()),

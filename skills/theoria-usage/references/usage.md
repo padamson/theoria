@@ -313,7 +313,10 @@
   the whole gallery as a view, styles included, and `stories.mount()`
   (behind theoria's `csr`) mounts it on `<body>`, declares its `theoria`
   layer ahead of the page's stylesheets, and logs any panic to the browser
-  console, which is all the generated app does. A page that mounts
+  console, which is all the generated app does. With theoria's `csr`,
+  building a story turns the logging on too, so a `Bounded` whose bounds
+  cross shows its message, not only `RuntimeError: unreachable`. A panic
+  in an aggregator ahead of its first story is not logged. A page that mounts
   `gallery()` itself puts `<style>@layer theoria;</style>` ahead of its
   stylesheets, or the gallery's rules for the page beat a site's that are
   in a layer.

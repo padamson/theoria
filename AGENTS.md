@@ -59,15 +59,16 @@ lockfile check need Chromium:
 without `--run-ignored all` nextest exits with "no tests to run", and with
 it a test fails, naming the build command, when the gallery is missing.
 
-leptotes's browser lane runs each `<name>.browser.tests.rs` in headless
+leptotes's browser lane runs each `<name>.browser.tests.rs`, and the
+`crates/theoria/tests/panic_*.rs` binaries, one page each, in headless
 Chrome and Firefox, which need to be installed. The script fetches the
 wasm-bindgen runner `Cargo.lock` records and the drivers into
 `target/tools/` on its first run:
 
 ```bash
-./scripts/browser-tests.sh -p theoria --lib                   # Chrome, then Firefox
-./scripts/browser-tests.sh --browser safari -p theoria --lib  # once `sudo safaridriver --enable` has run
-cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets -- -D warnings
+./scripts/browser-tests.sh -p theoria --tests --features csr                   # Chrome, then Firefox
+./scripts/browser-tests.sh --browser safari -p theoria --tests --features csr  # once `sudo safaridriver --enable` has run
+cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets --features csr -- -D warnings
 ```
 
 A session runs the script as the whole of its own Bash call, which the

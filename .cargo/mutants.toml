@@ -61,6 +61,11 @@ exclude_re = [
     'replace log_to_console with \(\)',
     'replace declare_layer_first with \(\)',
     'replace stack_with_frames -> String',
+    # theoria `log_panics`, which sets that hook from the first story on, is
+    # empty off wasm32. The browser lane's `tests/panic_*.rs` cover it, and
+    # cargo-mutants does not run that lane.
+    'replace __private::log_panics with \(\)',
+    'delete ! in __private::log_panics',
     # theoria's own story list (`components::stories`), as the stories files.
     'components/mod.rs:.*replace stories -> crate::Stories',
     # theoria's browser-only code, which only a browser runs: the browser

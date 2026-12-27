@@ -262,6 +262,7 @@ fn story_impl(attr: TokenStream2, item: TokenStream2) -> syn::Result<TokenStream
         pub fn #fname() -> theoria::Story {
             #[allow(unused_imports)]
             use leptos::prelude::*;
+            theoria::__private::log_panics();
             #(#sig_lets)*
             let __view = move || {
                 #(#get_lets)*

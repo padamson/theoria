@@ -110,7 +110,9 @@ a gallery from `theoria::stories`). Never put a `Gallery` inside a
   through a `#[story]` in the test file, mounted beside `<Controls
   args=story.args().to_vec() />`. `components/mod.rs` calls
   `wasm_bindgen_test_configure!(run_in_browser)` once for every browser
-  module. `scripts/browser-tests.sh -p theoria --lib` runs them in Chrome and Firefox, and a
+  module. `scripts/browser-tests.sh -p theoria --tests --features csr` runs them in Chrome and
+  Firefox, with the `tests/panic_*.rs` binaries: a panic caught in wasm leaves the thread
+  panicking, where the hook cannot change, so each panic gets a page of its own. A
   session needs its sandbox exclusion to run it. What stays in
   theoria-e2e: layout, the console and the clipboard, choosing another
   story, and typing key by key or pressing Enter, since `type_text`

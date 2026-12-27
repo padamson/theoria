@@ -95,7 +95,7 @@ jobs:
       # The browser lane compiles only for wasm32, so the step above never
       # sees it.
       - name: Run clippy for wasm32
-        run: cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets -- -D warnings
+        run: cargo clippy --target wasm32-unknown-unknown -p theoria --all-targets --features csr -- -D warnings
 
       # theoria-e2e is outside the workspace, so the step above skips it.
       - name: Run clippy (theoria-e2e)
@@ -198,7 +198,7 @@ jobs:
         run: sudo safaridriver --enable
 
       - name: Run browser tests
-        run: scripts/browser-tests.sh --browser ${{ matrix.browser }} -p theoria --lib
+        run: scripts/browser-tests.sh --browser ${{ matrix.browser }} -p theoria --tests --features csr
 
   e2e:
     name: E2E

@@ -52,5 +52,18 @@ trybuild = "1"
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3"
 
+# The panic hook is behind `csr`, and each test's panic needs its own page.
+[[test]]
+name = "panic_before_a_story"
+required-features = ["csr"]
+
+[[test]]
+name = "panic_in_a_story_attribute"
+required-features = ["csr"]
+
+[[test]]
+name = "panic_in_a_story_builder"
+required-features = ["csr"]
+
 [lints]
 workspace = true
