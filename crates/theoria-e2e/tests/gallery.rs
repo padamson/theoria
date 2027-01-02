@@ -151,6 +151,12 @@ impl Loading {
             began: Instant::now(),
             events: Arc::default(),
         };
+        // Trunk dispatches this once the wasm has run. Its `wasmBindings`
+        // global is no sign of that: Trunk 0.22.3 sets it before the wasm loads.
+        page.add_init_script(
+            "addEventListener('TrunkApplicationStarted', () => { window.wasmStarted = true; });",
+        )
+        .await?;
         let log = loading.clone();
         page.on_request(move |request| {
             log.note(format!("requested {}", request.url()));
@@ -202,11 +208,10 @@ impl Loading {
         self.events.lock().unwrap().push(format!("{at}ms {event}"));
     }
 
-    /// The events so far, and the page as it is now. Trunk's script sets
-    /// `wasmBindings` once the wasm has compiled and run.
+    /// The events so far, and the page as it is now.
     async fn report(&self, page: &Page) -> String {
         let state = page.evaluate::<String>(
-            "() => `document ${document.readyState}, ${document.visibilityState}; wasm started: ${'wasmBindings' in window}; galleries drawn: ${document.querySelectorAll('.theoria').length}`",
+            "() => `document ${document.readyState}, ${document.visibilityState}; wasm started: ${'wasmStarted' in window}; galleries drawn: ${document.querySelectorAll('.theoria').length}`",
             (),
         );
         let state = match tokio::time::timeout(Duration::from_secs(5), state).await {
@@ -643,6 +648,26 @@ async fn a_failure_on_a_gallery_that_never_starts_names_the_file_it_lacks() -> R
     ensure!(
         report.contains("wasm started: false"),
         "the report does not say the wasm never started:\n{report}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "needs the built gallery and Chromium; run with --run-ignored all after theoria build --config theoria-e2e.toml"]
+async fn a_failure_on_a_drawn_gallery_says_the_wasm_started() -> Result<()> {
+    let failed = with_gallery(async |page: &Page| {
+        expect(page.locator(".theoria"))
+            .to_be_visible()
+            .await
+            .context("the gallery is drawn")?;
+        Err(anyhow!("a failure once the gallery is drawn"))
+    })
+    .await;
+
+    let report = failed.expect_err("the body fails").to_string();
+    ensure!(
+        report.contains("wasm started: true; galleries drawn: 1"),
+        "the report does not say the gallery started:\n{report}"
     );
     Ok(())
 }
