@@ -62,6 +62,7 @@ Backlog priority tiers (and Rust/Leptos difficulty + rationale) come from the
 | T24 | **A control sweep**: each control of every story edited, natively, and each edit that did not redraw the stage listed | ✅ done ([T24](T24-control-sweep.md)) |
 | T25 | **An enum arg, a pair arg, and a box of lines**: a menu of variants with the chosen one's fields, a `(A, B)` group, and a `<textarea>` for a `String` field | ✅ done ([T25](T25-enum-tuple-and-lines.md)) |
 | T26 | **Draw a story after editing its controls**: `Story::view_after` and path-tracking `testing::{Controls, Control}` setters for wiring tests | ✅ done ([T26](T26-story-edit-helper.md)) |
+| T27 | **A number field as a slider**: `range(..)` on an `f64` or integer field, with a range per enum variant | ✅ done ([T27](T27-number-ranges.md)) |
 
 **Backlog** (pull when an slp slice needs it)
 

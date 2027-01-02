@@ -452,7 +452,7 @@ fn doc_text(attrs: &[Attribute]) -> Option<String> {
 }
 
 /// How a field of a struct that derives `StoryArg` gets its value.
-#[derive(Debug, PartialEq)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 enum FieldKind {
     /// Through `theoria::__private::Field`, by its type.
     Typed,
@@ -462,6 +462,8 @@ enum FieldKind {
     Skip,
     /// A `&'static str` drawn as a number in a unit.
     Length(Length),
+    /// A number drawn as a slider over a range.
+    Range(Box<Range>),
     /// A `String` or `&'static str` drawn as a box of this many lines.
     Lines(u16),
 }
@@ -530,6 +532,40 @@ fn length(meta: &syn::meta::ParseNestedMeta, field: &str) -> syn::Result<Length>
         step,
         unit,
     })
+}
+
+/// A field's `#[story_arg(range(...))]`, as expressions of the field's type.
+#[cfg_attr(test, derive(Debug, PartialEq))]
+struct Range {
+    range: Expr,
+    step: Option<Expr>,
+}
+
+/// `range(<range>)` or `range(<range>, step = <step>)`.
+fn range(meta: &syn::meta::ParseNestedMeta, field: &str) -> syn::Result<Range> {
+    let form = format!("`{field}`'s `range` is written `range(2.0..=6.0, step = 0.25)`");
+    if !meta.input.peek(syn::token::Paren) {
+        return Err(meta.error(form));
+    }
+    let content;
+    syn::parenthesized!(content in meta.input);
+    let options = content.parse_terminated(<Expr as syn::parse::Parse>::parse, Token![,])?;
+    let mut options = options.into_iter();
+    let range = match options.next() {
+        Some(range) if !matches!(range, Expr::Assign(_)) => range,
+        _ => return Err(meta.error(form)),
+    };
+    let step = match options.next() {
+        None => None,
+        Some(Expr::Assign(option)) if matches!(&*option.left, Expr::Path(path) if path.path.is_ident("step")) => {
+            Some(*option.right)
+        }
+        Some(other) => return Err(syn::Error::new_spanned(other, form)),
+    };
+    if let Some(extra) = options.next() {
+        return Err(syn::Error::new_spanned(extra, form));
+    }
+    Ok(Range { range, step })
 }
 
 /// The rows of `lines` or `lines = <rows>`, on the field called `field`.
@@ -647,7 +683,7 @@ struct FieldOptions {
 
 /// The `#[story_arg(...)]` options on the field called `field`.
 /// Each field takes at most one control-kind option (`color`, `skip`, `length`,
-/// `lines`), plus an optional `name = "..."` on a tuple variant's field.
+/// `range`, `lines`), plus an optional `name = "..."` on a tuple variant's field.
 fn field_options(attrs: &[Attribute], field: &str, named: bool) -> syn::Result<FieldOptions> {
     let mut slot: Option<(Span, &'static str, FieldKind)> = None;
     let mut display_name: Option<(Span, String)> = None;
@@ -678,12 +714,13 @@ fn field_options(attrs: &[Attribute], field: &str, named: bool) -> syn::Result<F
                 "color" => ("color", FieldKind::Color),
                 "skip" => ("skip", FieldKind::Skip),
                 "length" => ("length", FieldKind::Length(length(&meta, field)?)),
+                "range" => ("range", FieldKind::Range(Box::new(range(&meta, field)?))),
                 "lines" => ("lines", FieldKind::Lines(lines(&meta, field)?)),
                 _ => {
                     let expected = if named {
-                        "`color`, `skip`, `length`, or `lines`"
+                        "`color`, `skip`, `length`, `range`, or `lines`"
                     } else {
-                        "`color`, `skip`, `length`, `lines`, or `name`"
+                        "`color`, `skip`, `length`, `range`, `lines`, or `name`"
                     };
                     return Err(meta.error(format!(
                         "`{}` is not a story_arg option here; expected {expected}",
@@ -841,9 +878,54 @@ fn field_build(
                 )
             )
         }
+        FieldKind::Range(slider) => {
+            let (range, step) = (&slider.range, option(slider.step.as_ref()));
+            quote_spanned!(ty.span()=>
+                <#ty as theoria::__private::Number>::range_field(#name, #label, #start, #range, #step)
+            )
+        }
         FieldKind::Lines(rows) => quote_spanned!(ty.span()=>
             theoria::__private::lines_field::<#ty>(#name, #label, #start, #rows)
         ),
+    }
+}
+
+/// `expr` as an `Option` in the expansion.
+fn option(expr: Option<&Expr>) -> TokenStream2 {
+    if let Some(expr) = expr {
+        quote!(::core::option::Option::Some(#expr))
+    } else {
+        quote!(::core::option::Option::None)
+    }
+}
+
+/// The statement that moves the numbers in `value`, a `&mut` to a field, to
+/// ones their sliders hold, if the field can have any.
+fn settle(name: &str, ty: &Type, kind: &FieldKind, value: &TokenStream2) -> Option<TokenStream2> {
+    match kind {
+        FieldKind::Typed => Some(quote_spanned!(ty.span()=>
+            <#ty as theoria::__private::Field>::settle(#value);
+        )),
+        FieldKind::Range(slider) => {
+            let (range, step) = (&slider.range, option(slider.step.as_ref()));
+            Some(quote_spanned!(ty.span()=>
+                <#ty as theoria::__private::Number>::range_settle(#value, #name, #range, #step);
+            ))
+        }
+        FieldKind::Color | FieldKind::Skip | FieldKind::Length(_) | FieldKind::Lines(_) => None,
+    }
+}
+
+/// Where a field of a variant the story did not start on starts.
+fn unchosen_start(name: &str, ty: &Type, kind: &FieldKind) -> TokenStream2 {
+    let default = quote_spanned!(ty.span()=> <#ty as ::core::default::Default>::default());
+    match settle(name, ty, kind, &quote!(&mut __value)) {
+        Some(settle) => quote!({
+            let mut __value: #ty = #default;
+            #settle
+            __value
+        }),
+        None => default,
     }
 }
 
@@ -855,6 +937,7 @@ fn story_arg_traits(
     copy: Option<syn::Path>,
     code_body: &TokenStream2,
     arg_body: &TokenStream2,
+    settle_body: &TokenStream2,
 ) -> TokenStream2 {
     let seeded = seed.map(|seed| {
         let seed = quote_spanned!(seed.span()=> #seed);
@@ -915,11 +998,15 @@ fn story_arg_traits(
         #[automatically_derived]
         impl theoria::__private::Plain for #ident {
             fn arg(
-                name: &'static str,
-                ty: &'static str,
-                start: Self,
+                __name: &'static str,
+                __ty: &'static str,
+                __start: Self,
             ) -> (theoria::__private::Signal<Self>, theoria::Arg) {
                 #arg_body
+            }
+
+            fn settle(&mut self) {
+                #settle_body
             }
         }
     }
@@ -954,13 +1041,14 @@ fn story_arg_struct(
     let mut args = Vec::new();
     let mut values = Vec::new();
     let mut code_fields = Vec::new();
+    let mut settles = Vec::new();
     for (index, (field, kind)) in fields.iter().zip(&kinds).enumerate() {
         let member = field.ident.as_ref().expect("a named field");
         let debug_name = member.to_string();
         // Named by position, not by the field, so a field the crate allows to
         // be camelCase does not give the derive a local that warns.
         let start = format_ident!("__start_{}", index);
-        lets.push(quote!(let #start = ::core::clone::Clone::clone(&start.#member);));
+        lets.push(quote!(let #start = ::core::clone::Clone::clone(&__start.#member);));
         if matches!(kind, FieldKind::Skip) {
             code_fields.push(quote!(.field(#debug_name, &self.#member)));
             values.push(quote!(#member: ::core::clone::Clone::clone(&#start)));
@@ -968,6 +1056,7 @@ fn story_arg_struct(
         }
         let (name, label, ty) = (arg_name(member), type_label(&field.ty), &field.ty);
         let build = field_build(&name, &label, ty, &start, kind);
+        settles.extend(settle(&name, ty, kind, &quote!(&mut self.#member)));
         code_fields.push(quote!(.field(#debug_name, &theoria::__private::AsCode(&self.#member))));
         let (read, arg) = (
             format_ident!("__read_{}", index),
@@ -991,10 +1080,11 @@ fn story_arg_struct(
         &quote!(f.debug_struct(#label)#(#code_fields)*.finish()),
         &quote! {
             #(#lets)*
-            theoria::__private::group(name, ty, ::std::vec![#(#args),*], move || Self {
+            theoria::__private::group(__name, __ty, ::std::vec![#(#args),*], move || Self {
                 #(#values),*
             })
         },
+        &quote!(#(#settles)*),
     ))
 }
 
@@ -1003,19 +1093,14 @@ fn story_arg_struct(
 struct VariantParts {
     decls: Vec<TokenStream2>,
     unpack_arm: TokenStream2,
+    settle_arm: TokenStream2,
     lets: Vec<TokenStream2>,
     entry: TokenStream2,
     build_arm: TokenStream2,
     code_arm: TokenStream2,
 }
 
-fn enum_variant_parts(
-    enum_label: &str,
-    vi: usize,
-    variant: &syn::Variant,
-    every_str_a_color: Option<Span>,
-    colors_a_str: &mut bool,
-) -> syn::Result<VariantParts> {
+fn refuse_variant_options(variant: &syn::Variant) -> syn::Result<()> {
     if let Some(attr) = variant
         .attrs
         .iter()
@@ -1026,6 +1111,17 @@ fn enum_variant_parts(
             "#[story_arg(...)] goes on the enum or a variant's field, not on the variant",
         ));
     }
+    Ok(())
+}
+
+fn enum_variant_parts(
+    enum_label: &str,
+    vi: usize,
+    variant: &syn::Variant,
+    every_str_a_color: Option<Span>,
+    colors_a_str: &mut bool,
+) -> syn::Result<VariantParts> {
+    refuse_variant_options(variant)?;
     let v_ident = &variant.ident;
     let v_name = v_ident.to_string();
     let qualified = format!("{enum_label}::{v_name}");
@@ -1033,6 +1129,7 @@ fn enum_variant_parts(
     let mut decls = Vec::new();
     let mut unpack_pats = Vec::new();
     let mut unpack_sets = Vec::new();
+    let mut settles = Vec::new();
     let mut lets = Vec::new();
     let mut v_args = Vec::new();
     let mut build_fields = Vec::new();
@@ -1054,7 +1151,8 @@ fn enum_variant_parts(
             quote!(let mut #slot: ::core::option::Option<#ty> = ::core::option::Option::None;),
         );
         unpack_sets.push(quote!(#slot = ::core::option::Option::Some(#pat);));
-        let default_expr = quote_spanned!(ty.span()=> <#ty as ::core::default::Default>::default());
+        settles.extend(settle(&name, ty, &kind, &quote!(#pat)));
+        let default_expr = unchosen_start(&name, ty, &kind);
         lets.push(quote!(let #start: #ty = #slot.unwrap_or_else(|| #default_expr);));
 
         let code_val = if matches!(kind, FieldKind::Skip) {
@@ -1096,19 +1194,19 @@ fn enum_variant_parts(
         }
     }
 
-    let (unpack_arm, build_arm, code_arm) = match &variant.fields {
+    let (pattern, build_arm, code_arm) = match &variant.fields {
         syn::Fields::Unit => (
-            quote!(Self::#v_ident => #vi),
+            quote!(Self::#v_ident),
             quote!(#vi => Self::#v_ident),
             quote!(Self::#v_ident => f.write_str(#qualified)),
         ),
         syn::Fields::Unnamed(_) => (
-            quote!(Self::#v_ident(#(#unpack_pats),*) => { #(#unpack_sets)* #vi }),
+            quote!(Self::#v_ident(#(#unpack_pats),*)),
             quote!(#vi => Self::#v_ident(#(#build_fields),*)),
             quote!(Self::#v_ident(#(#code_pats),*) => f.debug_tuple(#qualified)#(#code_calls)*.finish()),
         ),
         syn::Fields::Named(_) => (
-            quote!(Self::#v_ident { #(#unpack_pats),* } => { #(#unpack_sets)* #vi }),
+            quote!(Self::#v_ident { #(#unpack_pats),* }),
             quote!(#vi => Self::#v_ident { #(#build_fields),* }),
             quote!(Self::#v_ident { #(#code_pats),* } => f.debug_struct(#qualified)#(#code_calls)*.finish()),
         ),
@@ -1116,7 +1214,8 @@ fn enum_variant_parts(
 
     Ok(VariantParts {
         decls,
-        unpack_arm,
+        unpack_arm: quote!(#pattern => { #(#unpack_sets)* #vi }),
+        settle_arm: quote!(#pattern => { #(#settles)* }),
         lets,
         entry: quote!((#v_name, ::std::vec![#(#v_args),*])),
         build_arm,
@@ -1160,6 +1259,7 @@ fn story_arg_enum(
 
     let decls: Vec<_> = parts.iter().flat_map(|p| &p.decls).collect();
     let unpack_arms: Vec<_> = parts.iter().map(|p| &p.unpack_arm).collect();
+    let settle_arms: Vec<_> = parts.iter().map(|p| &p.settle_arm).collect();
     let lets: Vec<_> = parts.iter().flat_map(|p| &p.lets).collect();
     let entries: Vec<_> = parts.iter().map(|p| &p.entry).collect();
     let build_arms: Vec<_> = parts.iter().map(|p| &p.build_arm).collect();
@@ -1177,13 +1277,13 @@ fn story_arg_enum(
         },
         &quote! {
             #(#decls)*
-            let __start_variant: usize = match start {
+            let __start_variant: usize = match __start {
                 #(#unpack_arms,)*
             };
             #(#lets)*
             theoria::__private::variant(
-                name,
-                ty,
+                __name,
+                __ty,
                 __start_variant,
                 ::std::vec![#(#entries),*],
                 move |__selected| match __selected {
@@ -1191,6 +1291,11 @@ fn story_arg_enum(
                     _ => ::core::unreachable!("selected variant is in range"),
                 },
             )
+        },
+        &quote! {
+            match self {
+                #(#settle_arms)*
+            }
         },
     ))
 }
@@ -1657,6 +1762,69 @@ mod tests {
             }
         ));
         assert_eq!(kinds, [FieldKind::Typed, FieldKind::Typed]);
+    }
+
+    #[test]
+    fn a_range_field_takes_any_expression_for_its_range_and_step() {
+        let kinds = kinds(quote!(
+            struct Gate {
+                #[story_arg(range(Self::POST, step = STEP / 2.0))]
+                post: f64,
+                #[story_arg(range(0..=4))]
+                flutes: u8,
+            }
+        ));
+        assert_eq!(
+            kinds,
+            [
+                FieldKind::Range(Box::new(Range {
+                    range: syn::parse_quote!(Self::POST),
+                    step: Some(syn::parse_quote!(STEP / 2.0)),
+                })),
+                FieldKind::Range(Box::new(Range {
+                    range: syn::parse_quote!(0..=4),
+                    step: None,
+                })),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_range_in_another_form_is_refused_with_the_form_it_takes() {
+        for option in [
+            quote!(range),
+            quote!(range()),
+            quote!(range = 2.0..=6.0),
+            quote!(range(step = 0.25)),
+            quote!(range(2.0..=6.0, 0.25)),
+            quote!(range(2.0..=6.0, steps = 0.25)),
+            quote!(range(2.0..=6.0, step = 0.25, step = 0.5)),
+        ] {
+            let err = refused(quote!(
+                struct Gate {
+                    #[story_arg(#option)]
+                    post: f64,
+                }
+            ));
+            assert!(
+                err.contains("`post`'s `range` is written `range(2.0..=6.0, step = 0.25)`"),
+                "{option}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_range_beside_another_control_is_refused() {
+        let err = refused(quote!(
+            struct Gate {
+                #[story_arg(range(0..=4), skip)]
+                flutes: u8,
+            }
+        ));
+        assert!(
+            err.contains("`flutes` cannot be both `range` and `skip`"),
+            "got: {err}"
+        );
     }
 
     #[test]

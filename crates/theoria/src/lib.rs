@@ -218,8 +218,11 @@ fn carry_arg(src: &Arg, dst: &Arg) {
         (ArgControl::Num(a), ArgControl::Num(b)) => b.set(a.get_untracked()),
         (ArgControl::Text(a), ArgControl::Text(b)) => b.set(a.get_untracked()),
         (ArgControl::Bounded(a), ArgControl::Bounded(b)) => {
-            let value = a.get_untracked().value;
-            b.maybe_update(|bounded| bounded.set(value));
+            let from = a.get_untracked();
+            b.maybe_update(|to| {
+                let carries = from.same_range(*to) || from.unbounded() || to.unbounded();
+                carries && to.set(from.value)
+            });
         }
         (ArgControl::Color(a), ArgControl::Color(b)) => b.set(a.get_untracked()),
         (ArgControl::Group(a), ArgControl::Group(b)) => carry_args(&a.args(), &b.args()),
@@ -618,11 +621,37 @@ impl Bounded {
             return value;
         };
         let base = self.min.unwrap_or(0.0);
-        let mut steps = ((value - base) / step).round();
-        if self.max.is_some_and(|max| base + steps * step > max) {
-            steps -= 1.0;
+        let places = decimals(step).max(decimals(base));
+        // Adding zero turns the `-0.0` a sum can round to into `0.0`.
+        let at = |steps: f64| round_to(base + steps * step, places) + 0.0;
+        let steps = ((value - base) / step).round();
+        let nearest = at(steps);
+        match self.max {
+            Some(max) if nearest > max + self.noise(max) => at(steps - 1.0),
+            Some(max) => nearest.min(max),
+            None => nearest,
         }
-        round_to(base + steps * step, decimals(step).max(decimals(base)))
+    }
+
+    /// How far float noise can put the step at `value` from it: nothing when
+    /// the step and the minimum are whole, since their sums are exact.
+    fn noise(self, value: f64) -> f64 {
+        let base = self.min.unwrap_or(0.0);
+        match self.step {
+            Some(step) if step.fract() != 0.0 || base.fract() != 0.0 => {
+                4.0 * f64::EPSILON * value.abs().max(base.abs())
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Whether `self` and `other` have the same bounds and step.
+    fn same_range(self, other: Self) -> bool {
+        (self.min, self.max, self.step) == (other.min, other.max, other.step)
+    }
+
+    fn unbounded(self) -> bool {
+        self.same_range(Self::new(0.0))
     }
 
     fn clamp(self, value: f64) -> f64 {
@@ -951,6 +980,7 @@ impl Arg {
 #[doc(hidden)]
 pub mod __private {
     use std::collections::HashSet;
+    use std::ops::RangeInclusive;
     use std::sync::{LazyLock, Mutex, PoisonError};
 
     pub use leptos::prelude::Signal;
@@ -997,6 +1027,10 @@ pub mod __private {
     pub trait Plain: Signalable {
         /// The arg's value, read from its controls, and the arg.
         fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg);
+
+        /// Move each `range(..)` field within to the nearest number its slider
+        /// holds.
+        fn settle(&mut self) {}
     }
 
     /// A pair `(A, B)`, or an `Option` or `Vec` of one, whose tuple fields can
@@ -1066,16 +1100,23 @@ pub mod __private {
     #[diagnostic::on_unimplemented(
         message = "a field of type `{Self}` has no control",
         label = "no control for this field's type",
-        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, or an `Option` or a `Vec` of one with a seed; `#[story_arg(skip)]` keeps its value"
+        note = "a StoryArg field is a bool, f64, String, &'static str, Bounded, Color, or Choice, a struct or enum that derives StoryArg, a pair `(A, B)`, or an `Option` or a `Vec` of one with a seed, or an integer with `#[story_arg(range(..))]`; `#[story_arg(skip)]` keeps its value"
     )]
     pub trait Field: Sized + Send + Sync + 'static {
         fn field(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg);
+
+        /// [`Plain::settle`], for a type that has it.
+        fn settle(&mut self) {}
     }
 
     impl<T: Plain> Field for T {
         fn field(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
             let (value, arg) = T::arg(name, ty, start);
             (value, Arg { code: None, ..arg })
+        }
+
+        fn settle(&mut self) {
+            Plain::settle(self);
         }
     }
 
@@ -1148,6 +1189,130 @@ pub mod __private {
                 }
             });
             (text.into(), Arg::new(name, ty, number))
+        }
+    }
+
+    /// A number `#[story_arg(range(..))]` draws as a slider, which holds an
+    /// `f64`.
+    #[diagnostic::on_unimplemented(
+        message = "`#[story_arg(range(..))]` is for an `f64` or integer field, not `{Self}`",
+        label = "not an `f64` or an integer",
+        note = "a `Bounded` field takes its range from its value"
+    )]
+    pub trait Number: Code + Copy + Send + Sync + 'static {
+        /// The least step between two values, if there is one.
+        const STEP: Option<f64>;
+
+        fn to_f64(self) -> f64;
+
+        /// `value` as this type, which for an integer is a whole number.
+        fn from_f64(value: f64) -> Self;
+
+        /// The field `range` bounds, which has to hold `start`.
+        fn range_field(
+            name: &'static str,
+            ty: &'static str,
+            start: Self,
+            range: RangeInclusive<Self>,
+            step: Option<Self>,
+        ) -> (Signal<Self>, Arg) {
+            // Adding zero turns `-0.0` into `0.0`.
+            let value = start.to_f64() + 0.0;
+            let held = slider(name, &range, step).with_value(value);
+            let holds = (held.value - value).abs() <= held.noise(value);
+            assert!(
+                holds,
+                "`{name}` starts at {value}, which a slider over {}..={}{} cannot hold",
+                range.start().to_f64(),
+                range.end().to_f64(),
+                step.map(|step| format!(" in steps of {}", step.to_f64()))
+                    .unwrap_or_default(),
+            );
+            let number = RwSignal::new(Bounded { value, ..held });
+            (
+                Signal::derive(move || Self::from_f64(number.get().value())),
+                Arg::new(name, ty, number),
+            )
+        }
+
+        /// Move to the nearest number its slider holds.
+        fn range_settle(&mut self, name: &str, range: RangeInclusive<Self>, step: Option<Self>) {
+            let held = slider(name, &range, step).with_value((*self).to_f64());
+            *self = Self::from_f64(held.value());
+        }
+    }
+
+    impl Number for f64 {
+        const STEP: Option<f64> = None;
+
+        fn to_f64(self) -> f64 {
+            self
+        }
+
+        fn from_f64(value: f64) -> Self {
+            value
+        }
+    }
+
+    macro_rules! whole_number {
+        ($($ty:ty),*) => {$(
+            impl Code for $ty {
+                fn fmt_code(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    std::fmt::Debug::fmt(self, f)
+                }
+            }
+
+            #[allow(
+                clippy::cast_lossless,
+                clippy::cast_possible_truncation,
+                clippy::cast_precision_loss,
+                clippy::cast_sign_loss,
+                reason = "one body for every integer, whose slider keeps it in a range of its own"
+            )]
+            impl Number for $ty {
+                const STEP: Option<f64> = Some(1.0);
+
+                fn to_f64(self) -> f64 {
+                    self as f64
+                }
+
+                fn from_f64(value: f64) -> Self {
+                    value as Self
+                }
+            }
+        )*};
+    }
+
+    whole_number!(
+        u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
+    );
+
+    /// 2^53: an `f64` holds every whole number below it, and not the one after.
+    const WHOLE: f64 = 9_007_199_254_740_992.0;
+
+    /// The number a slider over `range` holds, at the one nearest zero.
+    fn slider<T: Number>(name: &str, range: &RangeInclusive<T>, step: Option<T>) -> Bounded {
+        let (min, max) = (range.start().to_f64(), range.end().to_f64());
+        assert!(min <= max, "`{name}`'s range {min}..={max} is empty");
+        assert!(
+            min.is_finite() && max.is_finite(),
+            "`{name}`'s range {min}..={max} has no end"
+        );
+        assert!(
+            T::STEP.is_none() || min.abs().max(max.abs()).max(max - min) < WHOLE,
+            "`{name}`'s range reaches or spans 2^53, where a slider starts to skip whole numbers"
+        );
+        let bounds = Bounded::new(0.0).min(min).max(max);
+        match step.map(T::to_f64).or(T::STEP) {
+            Some(step) => {
+                assert!(
+                    step.is_finite(),
+                    "`{name}`'s step {step} is not a finite number"
+                );
+                assert!(step > 0.0, "`{name}`'s step {step} is not above zero");
+                bounds.step(step)
+            }
+            None => bounds,
         }
     }
 
@@ -1403,6 +1568,10 @@ pub mod __private {
 /// text as written until the number is edited. A field that starts in
 /// another unit (`"4px"`), or at a number the slider cannot hold (outside
 /// the bounds or off the step), is a text box.
+/// `#[story_arg(range(2.0..=6.0, step = 0.25))]` makes an `f64` or integer
+/// field a slider over that range, which can be any `RangeInclusive` of the
+/// field's type, such as a `const` of the struct's own (`Self::POST`). The
+/// step is optional, and 1 for an integer.
 /// `#[story_arg(lines)]` makes a `String` or `&'static str` field a box four
 /// lines tall, or as many as `#[story_arg(lines = 8)]` says, that keeps the
 /// newlines typed or pasted into it. An edited
@@ -1463,9 +1632,12 @@ pub mod __private {
 /// An enum that derives `StoryArg` (and `Clone` and `Debug`) is a menu of
 /// its variants followed by the chosen variant's fields, with unit, tuple,
 /// and struct variants supported. Fields of any variant other than the
-/// start one begin at `Default::default()`. Switching between variants
+/// start one begin at `Default::default()`, with each `range(..)` field in
+/// them, nested ones too, at the number nearest that its slider holds.
+/// Switching between variants
 /// whose fields match in name, switch presence, and control kind carries
-/// the old variant's values across (except `Vec` list fields), while
+/// the old variant's values across (except `Vec` list fields, and a number
+/// with other bounds or another step, so each keeps its own), while
 /// switching across different shapes leaves each variant's fields in place.
 /// The Copy text qualifies each variant with the enum's name (`Code::Html(..)`).
 ///
@@ -1489,6 +1661,36 @@ pub mod __private {
 ///
 /// An enum variant whose field type does not implement `Default` does not
 /// compile.
+///
+/// ```
+/// use leptos::prelude::*;
+/// use theoria::{StoryArg, story};
+///
+/// /// One axis of a variable font.
+/// #[derive(Clone, Debug, StoryArg)]
+/// enum Axis {
+///     Weight(#[story_arg(range(100..=900))] u16),
+///     Slant(#[story_arg(range(-15.0..=0.0, step = 0.5))] f64),
+/// }
+///
+/// #[story(axis = Axis::Weight(450))]
+/// fn wordmark(axis: Signal<Axis>) -> impl IntoView {
+///     let settings = move || match axis.get() {
+///         Axis::Weight(weight) => format!("'wght' {weight}"),
+///         Axis::Slant(slant) => format!("'slnt' {slant}"),
+///     };
+///     view! { <b style:font-variation-settings=settings>"pyle"</b> }
+/// }
+/// ```
+///
+/// # Panics
+///
+/// A story whose arg has a `range(..)` field panics when it is built if the
+/// field starts at a number the slider cannot hold (outside the range or off
+/// the step), or if the range is empty or unbounded, an integer's range
+/// reaches or spans 2^53, or the step is not finite and above zero. The
+/// message names the field. An item a `Vec` arg's Add makes from its seed is
+/// checked when Add is clicked.
 ///
 /// A pair `(A, B)` of field types (such as `(&'static str, Code)`) is a group
 /// of two controls named `"0"` and `"1"`, as a parameter or a field, and its
@@ -1830,6 +2032,12 @@ impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Pla
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
         option_arg(name, ty, start, T::seed, T::arg)
     }
+
+    fn settle(&mut self) {
+        if let Some(item) = self {
+            __private::Plain::settle(item);
+        }
+    }
 }
 
 impl<T: __private::Struct + __private::Plain> __private::SeedArg for Option<T> {
@@ -1861,6 +2069,12 @@ impl<T: __private::Struct + __private::Plain> __private::Signalable for Vec<T> {
 impl<T: __private::Struct + __private::Seeded + __private::Plain> __private::Plain for Vec<T> {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
         vec_arg(name, ty, start, T::seed, T::arg)
+    }
+
+    fn settle(&mut self) {
+        for item in self {
+            __private::Plain::settle(item);
+        }
     }
 }
 
@@ -1917,6 +2131,11 @@ where
 {
     fn arg(name: &'static str, ty: &'static str, start: Self) -> (Signal<Self>, Arg) {
         pair_arg(name, ty, start, None)
+    }
+
+    fn settle(&mut self) {
+        __private::Field::settle(&mut self.0);
+        __private::Field::settle(&mut self.1);
     }
 }
 
@@ -3145,6 +3364,46 @@ mod bounded_tests {
     }
 
     #[test]
+    fn a_decimal_maximum_on_a_step_is_reached_past_float_noise() {
+        for max in [0.3, 0.6, 0.7, 1.2, 1.4] {
+            let top = Bounded::new(max).min(0.0).max(max).step(0.1);
+            assert_eq!(top.value(), max);
+        }
+    }
+
+    #[test]
+    fn a_maximum_on_a_step_no_decimal_names_is_reached() {
+        for parts in 2..60 {
+            for part in 1..=10 * parts {
+                let (max, step) = (f64::from(part) / f64::from(parts), 1.0 / f64::from(parts));
+                let top = Bounded::new(max).min(0.0).max(max).step(step).value();
+                assert!((max - top).abs() < 1e-12, "{part}/{parts} reaches {top}");
+                assert!(top <= max, "{part}/{parts} is passed at {top}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_maximum_a_whole_step_from_a_minimum_no_decimal_names_is_reached() {
+        let max = 2.0 / 3.0;
+        let top = Bounded::new(max).min(-1.0 / 3.0).max(max).step(1.0);
+        assert_eq!(top.value(), max);
+    }
+
+    #[test]
+    fn a_whole_step_short_of_a_large_maximum_is_kept_exactly() {
+        let max = 4_503_599_627_370_498.0;
+        let top = Bounded::new(max).min(0.0).max(max).step(5.0);
+        assert_eq!(top.value(), 4_503_599_627_370_495.0);
+    }
+
+    #[test]
+    fn a_step_on_zero_is_positive_zero() {
+        let zero = Bounded::new(0.0).min(-0.9).max(0.9).step(0.15).value();
+        assert_eq!(zero.to_string(), "0");
+    }
+
+    #[test]
     fn without_a_step_a_value_between_the_bounds_is_kept() {
         assert_eq!(unit().with_value(0.3).value(), 0.3);
     }
@@ -3522,6 +3781,447 @@ mod derive_tests {
     fn a_length_field_that_starts_in_another_unit_gives_the_story_its_text() {
         let dom = leptotes::dom(|| corner_in_px().view());
         assert_eq!(dom.find("p").attr("data-radius"), Some("4px"), "{dom}");
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Gate {
+        #[story_arg(range(Self::POST, step = 0.25))]
+        post: f64,
+        #[story_arg(range(0.0..=1.0))]
+        arch: f64,
+        #[story_arg(range(Gate::FLUTES))]
+        flutes: u8,
+        #[story_arg(range(-20..=20, step = 5))]
+        tilt: i32,
+    }
+
+    impl Gate {
+        const POST: std::ops::RangeInclusive<f64> = 2.0..=6.0;
+        const FLUTES: std::ops::RangeInclusive<u8> = 0..=4;
+        const MARK: Self = Self {
+            post: 5.0,
+            arch: 0.3,
+            flutes: 3,
+            tilt: -5,
+        };
+    }
+
+    #[story(gate = Gate::MARK)]
+    fn gate(gate: Signal<Gate>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", gate.get())}</p> }
+    }
+
+    fn slider(arg: Arg) -> RwSignal<Bounded> {
+        let ArgControl::Bounded(slider) = arg.control() else {
+            panic!("`{}` did not get the number control", arg.name());
+        };
+        slider
+    }
+
+    #[test]
+    fn a_range_field_is_its_number_within_its_range_and_step() {
+        Owner::new().with(|| {
+            let story = gate();
+            let held = |name| slider(field_of(group_of(&story, "gate"), name)).get_untracked();
+            assert_eq!(held("post"), Bounded::new(5.0).min(2.0).max(6.0).step(0.25));
+            assert_eq!(held("arch"), Bounded::new(0.3).min(0.0).max(1.0));
+            assert_eq!(
+                held("flutes"),
+                Bounded::new(3.0).min(0.0).max(4.0).step(1.0)
+            );
+            assert_eq!(
+                held("tilt"),
+                Bounded::new(-5.0).min(-20.0).max(20.0).step(5.0)
+            );
+        });
+    }
+
+    #[test]
+    fn an_edit_to_a_range_field_reaches_the_story_as_the_fields_type() {
+        let dom = leptotes::dom(|| {
+            gate().view_after(|c| {
+                c.arg("gate").field("post").set_num(4.25);
+                c.arg("gate").field("flutes").set_num(2.0);
+                c.arg("gate").field("tilt").set_num(-10.0);
+            })
+        });
+        assert_eq!(
+            dom.find("p").text(),
+            "Gate { post: 4.25, arch: 0.3, flutes: 2, tilt: -10 }",
+            "{dom}"
+        );
+    }
+
+    #[test]
+    fn a_range_fields_struct_copies_as_its_literal() {
+        Owner::new().with(|| {
+            assert_eq!(
+                gate().controls().arg("gate").code(),
+                "Gate {\n    post: 5.0,\n    arch: 0.3,\n    flutes: 3,\n    tilt: -5,\n}"
+            );
+        });
+    }
+
+    /// The panic of a field called `post` that starts at `start`.
+    fn range_panic(start: f64, range: std::ops::RangeInclusive<f64>, step: Option<f64>) -> String {
+        let panic = std::panic::catch_unwind(|| {
+            Owner::new().with(|| __private::Number::range_field("post", "f64", start, range, step))
+        })
+        .err()
+        .expect("the field is refused");
+        *panic.downcast::<String>().expect("a formatted message")
+    }
+
+    #[test]
+    fn a_range_field_that_starts_where_its_slider_cannot_be_panics_by_name() {
+        for (start, step, message) in [
+            (
+                9.0,
+                None,
+                "`post` starts at 9, which a slider over 2..=6 cannot hold",
+            ),
+            (
+                1.0,
+                None,
+                "`post` starts at 1, which a slider over 2..=6 cannot hold",
+            ),
+            (
+                2.3,
+                Some(0.25),
+                "`post` starts at 2.3, which a slider over 2..=6 in steps of 0.25 cannot hold",
+            ),
+        ] {
+            assert_eq!(range_panic(start, 2.0..=6.0, step), message);
+        }
+    }
+
+    #[test]
+    fn a_range_field_may_start_at_either_zero() {
+        for start in [0.0, -0.0] {
+            Owner::new().with(|| {
+                let (tilt, _) =
+                    __private::Number::range_field("tilt", "f64", start, -0.9..=0.9, Some(0.15));
+                assert_eq!(tilt.get_untracked().to_string(), "0");
+            });
+        }
+    }
+
+    #[test]
+    fn a_range_past_the_whole_numbers_a_slider_holds_panics_by_name() {
+        const SKIPS: i64 = 1 << 53;
+        for range in [0..=SKIPS, -SKIPS..=0, -SKIPS / 2..=SKIPS / 2] {
+            let panic = std::panic::catch_unwind(|| {
+                Owner::new().with(|| __private::Number::range_field("id", "i64", 0, range, None))
+            })
+            .err()
+            .expect("the field is refused");
+            assert_eq!(
+                *panic.downcast::<String>().expect("a formatted message"),
+                "`id`'s range reaches or spans 2^53, where a slider starts to skip whole numbers"
+            );
+        }
+    }
+
+    #[test]
+    fn the_largest_whole_numbers_a_slider_holds_reach_the_story() {
+        const LAST: i64 = (1 << 53) - 1;
+        Owner::new().with(|| {
+            for (start, range) in [
+                (LAST, 0..=LAST),
+                (-LAST, -LAST..=0),
+                (2, -(LAST / 2)..=LAST / 2 + 1),
+            ] {
+                let (id, _) = __private::Number::range_field("id", "i64", start, range, None);
+                assert_eq!(id.get_untracked(), start);
+            }
+        });
+    }
+
+    #[test]
+    fn a_range_field_with_no_slider_to_draw_panics_by_name() {
+        #[allow(clippy::reversed_empty_ranges, reason = "the mistake under test")]
+        let empty = 6.0..=2.0;
+        for (range, step, message) in [
+            (empty, None, "`post`'s range 6..=2 is empty"),
+            (
+                2.0..=f64::INFINITY,
+                None,
+                "`post`'s range 2..=inf has no end",
+            ),
+            (
+                f64::NEG_INFINITY..=2.0,
+                None,
+                "`post`'s range -inf..=2 has no end",
+            ),
+            (2.0..=6.0, Some(0.0), "`post`'s step 0 is not above zero"),
+            (
+                2.0..=6.0,
+                Some(f64::INFINITY),
+                "`post`'s step inf is not a finite number",
+            ),
+        ] {
+            assert_eq!(range_panic(4.0, range, step), message);
+        }
+    }
+
+    /// A variable font's axis, each with a range of its own.
+    #[derive(Clone, Debug, StoryArg)]
+    #[story_arg(seed = Axis::Weight(400.0))]
+    enum Axis {
+        Weight(#[story_arg(range(100.0..=900.0, step = 1.0))] f64),
+        Flare(#[story_arg(range(0.0..=100.0, step = 1.0))] f64),
+        Slant {
+            #[story_arg(range(-15..=-5))]
+            degrees: i32,
+        },
+    }
+
+    #[story(axis = Axis::Flare(62.0))]
+    fn axis(axis: Signal<Axis>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", axis.get())}</p> }
+    }
+
+    #[test]
+    fn a_variants_range_field_keeps_its_own_range_and_number() {
+        Owner::new().with(|| {
+            let story = axis();
+            let ArgControl::Variant(axis) = story.arg("axis").unwrap().control() else {
+                panic!("`axis` did not get the variant control");
+            };
+            let held = |name| slider(axis.arg(name).unwrap()).get_untracked();
+            let weight = Bounded::new(100.0).min(100.0).max(900.0).step(1.0);
+
+            axis.select(0);
+            assert_eq!(held("0"), weight);
+            slider(axis.arg("0").unwrap()).set(weight.with_value(450.0));
+            axis.select(1);
+            assert_eq!(held("0"), Bounded::new(62.0).min(0.0).max(100.0).step(1.0));
+            axis.select(2);
+            assert_eq!(
+                held("degrees"),
+                Bounded::new(-5.0).min(-15.0).max(-5.0).step(1.0)
+            );
+            axis.select(0);
+            assert_eq!(held("0"), weight.with_value(450.0));
+        });
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum Stroke {
+        Solid {
+            #[story_arg(range(0..=9))]
+            width: u8,
+        },
+        Dashed {
+            #[story_arg(range(0..=9))]
+            width: u8,
+        },
+    }
+
+    #[story(stroke = Stroke::Solid { width: 2 })]
+    fn stroke(stroke: Signal<Stroke>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", stroke.get())}</p> }
+    }
+
+    #[test]
+    fn variants_with_the_same_range_share_the_number() {
+        let dom = leptotes::dom(|| {
+            stroke().view_after(|c| {
+                c.arg("stroke").field("width").set_num(7.0);
+                c.arg("stroke").select(1);
+            })
+        });
+        assert_eq!(dom.find("p").text(), "Dashed { width: 7 }", "{dom}");
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum Rule {
+        Solid { width: Bounded },
+        Dashed { width: Bounded },
+    }
+
+    #[story(rule = Rule::Solid { width: Bounded::new(2.0).min(0.0).max(9.0) })]
+    fn rule(rule: Signal<Rule>) -> impl IntoView {
+        view! {
+            <p>
+                {move || match rule.get() {
+                    Rule::Solid { width } => format!("solid {}", width.value()),
+                    Rule::Dashed { width } => format!("dashed {}", width.value()),
+                }}
+            </p>
+        }
+    }
+
+    #[test]
+    fn a_number_carries_to_and_from_a_variant_with_no_bounds() {
+        let drawn = |edit: fn(&testing::Controls)| {
+            leptotes::dom(move || rule().view_after(edit))
+                .find("p")
+                .text()
+        };
+        assert_eq!(
+            drawn(|c| {
+                c.arg("rule").field("width").set_num(7.0);
+                c.arg("rule").select(1);
+            }),
+            "dashed 7"
+        );
+        assert_eq!(
+            drawn(|c| {
+                c.arg("rule").select(1);
+                c.arg("rule").field("width").set_num(12.0);
+                c.arg("rule").select(0);
+            }),
+            "solid 9"
+        );
+    }
+
+    #[test]
+    fn a_range_field_starts_as_written_on_a_step_no_decimal_names() {
+        Owner::new().with(|| {
+            for (start, step) in [(5.0 / 6.0, 1.0 / 6.0), (1.0, 1.0 / 49.0), (1.0, 1.0 / 3.0)] {
+                let (x, _) =
+                    __private::Number::range_field("x", "f64", start, 0.0..=1.0, Some(step));
+                assert_eq!(x.get_untracked(), start);
+            }
+        });
+    }
+
+    const fn start() -> u8 {
+        1
+    }
+
+    const fn name() -> u8 {
+        8
+    }
+
+    const fn ty() -> u8 {
+        7
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Named {
+        #[story_arg(range(start()..=name(), step = ty()))]
+        size: u8,
+    }
+
+    #[test]
+    fn a_range_may_call_functions_with_the_expansions_own_names() {
+        Owner::new().with(|| {
+            let (_, arg) = <Named as __private::Plain>::arg("named", "Named", Named { size: 8 });
+            let ArgControl::Group(named) = arg.control() else {
+                panic!("`named` did not get a group");
+            };
+            assert_eq!(
+                slider(named.arg("size").unwrap()).get_untracked(),
+                Bounded::new(8.0).min(1.0).max(8.0).step(7.0)
+            );
+        });
+    }
+
+    /// Its `Default` is outside its range, as a derived one often is.
+    #[derive(Clone, Debug, Default, StoryArg)]
+    #[story_arg(seed = Post { height: 3.0 })]
+    struct Post {
+        #[story_arg(range(2.0..=6.0))]
+        height: f64,
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum Frame {
+        Bare,
+        Fluted {
+            post: Post,
+            #[story_arg(range(1..=4))]
+            flutes: u8,
+        },
+    }
+
+    impl Default for Frame {
+        fn default() -> Self {
+            Self::Fluted {
+                post: Post::default(),
+                flutes: 0,
+            }
+        }
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    struct Row {
+        first: Option<Post>,
+        rest: Vec<Post>,
+    }
+
+    impl Default for Row {
+        fn default() -> Self {
+            Self {
+                first: Some(Post::default()),
+                rest: vec![Post::default()],
+            }
+        }
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum Shape {
+        Empty,
+        Single(Post),
+        Framed(Frame),
+        Pair((Post, Post)),
+        Row(Row),
+    }
+
+    #[story(shape = Shape::Empty)]
+    fn shape(shape: Signal<Shape>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", shape.get())}</p> }
+    }
+
+    #[test]
+    fn a_range_field_nested_in_an_unchosen_variant_starts_in_its_range() {
+        for (variant, drawn) in [
+            (1, "Single(Post { height: 2.0 })"),
+            (
+                2,
+                "Framed(Fluted { post: Post { height: 2.0 }, flutes: 1 })",
+            ),
+            (3, "Pair((Post { height: 2.0 }, Post { height: 2.0 }))"),
+            (
+                4,
+                "Row(Row { first: Some(Post { height: 2.0 }), rest: [Post { height: 2.0 }] })",
+            ),
+        ] {
+            let dom = leptotes::dom(|| {
+                shape().view_after(|c| {
+                    c.arg("shape").select(variant);
+                })
+            });
+            assert_eq!(dom.find("p").text(), drawn, "{dom}");
+        }
+    }
+
+    #[derive(Clone, Debug, StoryArg)]
+    enum Shift {
+        Off,
+        By(#[story_arg(range(-7..=7, step = 5))] i32),
+    }
+
+    #[story(shift = Shift::Off)]
+    fn shift(shift: Signal<Shift>) -> impl IntoView {
+        view! { <p>{move || format!("{:?}", shift.get())}</p> }
+    }
+
+    #[test]
+    fn an_unchosen_variants_range_field_starts_on_the_step_nearest_zero() {
+        Owner::new().with(|| {
+            let story = shift();
+            let ArgControl::Variant(shift) = story.arg("shift").unwrap().control() else {
+                panic!("`shift` did not get the variant control");
+            };
+            shift.select(1);
+            assert_eq!(
+                slider(shift.arg("0").unwrap()).get_untracked(),
+                Bounded::new(-2.0).min(-7.0).max(7.0).step(5.0)
+            );
+        });
     }
 
     #[test]

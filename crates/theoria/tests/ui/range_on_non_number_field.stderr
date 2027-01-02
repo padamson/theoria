@@ -1,0 +1,40 @@
+error[E0277]: `#[story_arg(range(..))]` is for an `f64` or integer field, not `String`
+ --> tests/ui/range_on_non_number_field.rs:6:13
+  |
+3 | #[derive(Clone, Debug, StoryArg)]
+  |                        -------- `String` doesn't satisfy the trait bound
+...
+6 |     radius: String,
+  |             ^^^^^^ not an `f64` or an integer
+  |
+  = help: the trait `theoria::__private::Number` is not implemented for `String`
+  = note: a `Bounded` field takes its range from its value
+  = help: the following other types implement trait `theoria::__private::Number`:
+            f64
+            i128
+            i16
+            i32
+            i64
+            i8
+            isize
+            u128
+          and $N others
+
+error[E0277]: `#[story_arg(range(..))]` is for an `f64` or integer field, not `String`
+ --> tests/ui/range_on_non_number_field.rs:6:13
+  |
+6 |     radius: String,
+  |             ^^^^^^ not an `f64` or an integer
+  |
+  = help: the trait `theoria::__private::Number` is not implemented for `String`
+  = note: a `Bounded` field takes its range from its value
+  = help: the following other types implement trait `theoria::__private::Number`:
+            f64
+            i128
+            i16
+            i32
+            i64
+            i8
+            isize
+            u128
+          and $N others

@@ -88,7 +88,18 @@
   a min above the max, or a step not above zero does not compile, and
   neither does `length` beside `color` or `skip` on the same field, or on
   a field that is not a `&'static str`; in a struct with `color` on it, a
-  `length` field is a length. `#[story_arg(lines)]` on a `String` or
+  `length` field is a length.
+  `#[story_arg(range(2.0..=6.0, step = 0.25))]` on an `f64` or integer field
+  draws it as a slider over that range, and the story gets the field's own
+  type. The range is any `RangeInclusive` of that type, so a component's
+  own `const` serves (`range(Self::POST, step = 0.25)`), and an `f64`
+  field's is written `0.0..=1.0`, not `0..=1`. The step is optional, and 1
+  for an integer. Prefer it to a `Bounded` field in a copy of the struct. A field that
+  starts outside the range or off the step panics when the story is built,
+  naming the field, and so do an empty or unbounded range, a step not above zero, and an
+  integer range that reaches or spans 2^53. A `Vec` arg's seed is checked when Add
+  is clicked, not when the story is built.
+  `#[story_arg(lines)]` on a `String` or
   `&'static str` field draws it as a box of several lines (a `<textarea>`
   named for the field), four lines tall, or as many as `lines = 8` says;
   it keeps the newlines typed or pasted into it, which a text box drops.
@@ -125,7 +136,7 @@
   `Vec` of anything else has no control; a list of leaves (`Vec<String>`)
   keeps its length fixed as one arg per item.
   A field of any other type is a compile error at the field ("a field of
-  type `u32` has no control"), and so is `color` on a field that is not a
+  type `u32` has no control", for an integer with no `range(..)`), and so is `color` on a field that is not a
   `&'static str`. An edited `&'static str` is leaked once per distinct
   text, for as long as the gallery runs, so the story needs no `Memo` or
   `leak` of its own. In a crate whose theoria is optional, write the
@@ -143,12 +154,16 @@
   fields `"0"`, `"1"`, and so on, and struct variants use their field names.
   Switching between two variants whose fields match in name, switch presence,
   and control kind carries the old variant's values into the new one (except
-  `Vec` list fields); switching across different shapes leaves each variant's
+  `Vec` list fields, and a number with other bounds or another step,
+  so each keeps its own); switching across different shapes leaves each variant's
   edited values in place, and a reset puts back the start variant and every
   variant's starting values. Fields of any variant other than the start
   one begin at `Default::default()`, so a field type without `Default` does
-  not compile. Variant fields take the same `#[story_arg(color |
-  length(..) | lines | skip)]` options and doc comments as struct fields;
+  not compile; a `range(..)` field there, or nested in a struct or enum there,
+  begins at the number nearest its default that its slider holds. To give a slider a range that depends on another choice
+  (a font axis's, by its tag), make that choice an enum with a `range(..)`
+  field per variant. Variant fields take the same `#[story_arg(color |
+  length(..) | range(..) | lines | skip)]` options and doc comments as struct fields;
   a tuple variant's field also takes `#[story_arg(name = "code")]` (alone
   or beside a control option, not `skip`) to show a display name in place of
   its index (`code`) in the panel while keeping `"0"` as `Arg::name()`.

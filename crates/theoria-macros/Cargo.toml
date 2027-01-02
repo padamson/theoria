@@ -19,5 +19,9 @@ syn = { version = "3", features = ["full"] }
 quote = "1"
 proc-macro2 = "1"
 
+# The tests compare the expressions a field's options hold.
+[dev-dependencies]
+syn = { version = "3", features = ["extra-traits"] }
+
 [lints]
 workspace = true
